@@ -53,7 +53,6 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
         return currentTurn;
     }
 
-
     @Override
     public GameResult getResult() {
         return result;
@@ -78,30 +77,47 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
                 .findFirst();
     }
 
+    private Optional<CheckersMove> resolveMove(CheckersMove move) {
+        if (move == null) {
+            return Optional.empty();
+        }
+        List<CheckersMove> legalMoves = getLegalMoves();
+        if (legalMoves.contains(move)) {
+            return Optional.of(move);
+        }
+        if (move.capturedCoord().isEmpty()) {
+            return legalMoves.stream()
+                    .filter(m -> m.from().equals(move.from()) && m.to().equals(move.to()))
+                    .findFirst();
+        }
+        return Optional.empty();
+    }
+
     @Override
     public boolean isValidMove(CheckersMove move) {
-        if (result.isFinished() || move == null) {
+        if (result.isFinished()) {
             return false;
         }
-        return getLegalMoves().contains(move);
+        return resolveMove(move).isPresent();
     }
 
     @Override
     public boolean makeMove(CheckersMove move) {
-        if (result.isFinished() || move == null) {
+        if (result.isFinished()) {
             return false;
         }
 
-        List<CheckersMove> legalMoves = getLegalMoves();
-        if (!legalMoves.contains(move)) {
+        Optional<CheckersMove> resolvedOpt = resolveMove(move);
+        if (resolvedOpt.isEmpty()) {
             return false;
         }
+        CheckersMove actualMove = resolvedOpt.get();
 
-        CheckerPiece piece = board.get(move.from()).orElseThrow();
-        board.clear(move.from());
+        CheckerPiece piece = board.get(actualMove.from()).orElseThrow();
+        board.clear(actualMove.from());
 
-        if (move.isCapture()) {
-            Coordinate captured = move.capturedCoord().orElseThrow();
+        if (actualMove.isCapture()) {
+            Coordinate captured = actualMove.capturedCoord().orElseThrow();
             board.clear(captured);
             if (currentTurn == PlayerRole.FIRST) {
                 scoreFirst++;
@@ -112,19 +128,19 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
 
         boolean becameKing = piece.isKing();
         if (!becameKing) {
-            if (currentTurn == PlayerRole.FIRST && move.to().row() == 0) {
+            if (currentTurn == PlayerRole.FIRST && actualMove.to().row() == 0) {
                 becameKing = true;
-            } else if (currentTurn == PlayerRole.SECOND && move.to().row() == size - 1) {
+            } else if (currentTurn == PlayerRole.SECOND && actualMove.to().row() == size - 1) {
                 becameKing = true;
             }
         }
 
         CheckerPiece updatedPiece = becameKing ? piece.promoteToKing() : piece;
-        board.set(move.to(), updatedPiece);
+        board.set(actualMove.to(), updatedPiece);
 
         // Якщо хід був зі збиттям — перевіряємо, чи може та сама фігура бити далі
-        if (move.isCapture() && hasCaptureFrom(move.to(), updatedPiece)) {
-            mandatoryContinuationFrom = move.to();
+        if (actualMove.isCapture() && hasCaptureFrom(actualMove.to(), updatedPiece)) {
+            mandatoryContinuationFrom = actualMove.to();
         } else {
             mandatoryContinuationFrom = null;
             currentTurn = currentTurn.opponent();
