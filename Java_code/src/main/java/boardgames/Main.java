@@ -1,13 +1,9 @@
 package boardgames;
 
-import boardgames.core.Coordinate;
+import boardgames.core.Game;
+import boardgames.core.Move;
 import boardgames.core.PlayerRole;
-import boardgames.games.checkers.AbstractCheckersGame;
-import boardgames.games.checkers.CheckersConsoleRenderer;
-import boardgames.games.checkers.CheckersMove;
-import boardgames.session.GameDescriptor;
-import boardgames.session.GameRegistry;
-import boardgames.session.GameSession;
+import boardgames.session.*;
 
 import java.util.Optional;
 import java.util.Scanner;
@@ -15,11 +11,11 @@ import java.util.Scanner;
 public class Main {
     public static void main(String[] args) {
         Scanner scanner = new Scanner(System.in);
-        GameRegistry registry = new GameRegistry();
+        GameRegistry registry = GameCatalog.createDefaultRegistry();
 
         while (true) {
             System.out.println("=========================================");
-            System.out.println("    ПЛАТФОРМА НАСТІЛЬНИХ ІГОР (HOTSEAT)   ");
+            System.out.println("    ПЛАТФОРМА НАСТІЛЬНИХ ІГОР   ");
             System.out.println("=========================================");
             System.out.println("Оберіть гру зі списку:");
 
@@ -44,65 +40,51 @@ public class Main {
                 continue;
             }
 
-            GameDescriptor selected = games.get(choice - 1);
-            runCheckersMatch(selected, scanner);
+            GameDescriptor<?> selected = games.get(choice - 1);
+            launchDescriptor(selected, scanner);
         }
     }
 
-    private static void runCheckersMatch(GameDescriptor descriptor, Scanner scanner) {
-        AbstractCheckersGame game = (AbstractCheckersGame) descriptor.factory().get();
-        CheckersConsoleRenderer renderer = new CheckersConsoleRenderer();
-        GameSession<CheckersMove> session = new GameSession<>(game);
+    private static <M extends Move> void launchDescriptor(GameDescriptor<M> descriptor, Scanner scanner) {
+        runGame(descriptor, scanner);
+    }
+
+    private static <M extends Move> void runGame(GameDescriptor<M> descriptor, Scanner scanner) {
+        Game<M> game = descriptor.gameFactory().get();
+        BoardRenderer<M> renderer = descriptor.rendererFactory().get();
+        MoveParser<M> parser = descriptor.parserFactory().get();
+        GameSession<M> session = new GameSession<>(game);
 
         System.out.println("\n-----------------------------------------");
-        System.out.println("Розпочато: " + game.getName());
-        System.out.println("Розмір дошки: " + game.getBoard().rows() + "x" + game.getBoard().cols());
-        System.out.println("Гравців: 2 (на одному пристрої)");
+        System.out.println("Гра: " + game.getName());
+        System.out.println("Правила: " + game.getRules());
         System.out.println("-----------------------------------------");
 
         while (!session.isFinished()) {
             renderer.render(game);
-            PlayerRole turn = session.getCurrentTurn();
-            System.out.printf("Хід гравця: %s (%s)%n",
-                    turn.getDefaultName(),
-                    turn == PlayerRole.FIRST ? "білі (w/W)" : "чорні (b/B)");
-            System.out.printf("Поточний рахунок | Гравець 1: %d, Гравець 2: %d%n",
-                    game.getScore(PlayerRole.FIRST), game.getScore(PlayerRole.SECOND));
+            System.out.printf("Хід: %s | Рахунок — %s: %d, %s: %d%n",
+                    session.getCurrentTurn().getDefaultName(),
+                    PlayerRole.FIRST.getDefaultName(), game.getScore(PlayerRole.FIRST),
+                    PlayerRole.SECOND.getDefaultName(), game.getScore(PlayerRole.SECOND));
 
-            System.out.print("Введіть координати [fromRow fromCol toRow toCol] (або -1 для виходу): ");
-            int fromR = scanner.nextInt();
-            if (fromR == -1) {
-                System.out.println("Партію перервано користувачем.\n");
+            Optional<M> moveOpt = parser.parse(scanner);
+            if (moveOpt.isEmpty()) {
+                System.out.println("Партію завершено або некоректний ввід.\n");
                 return;
             }
-            int fromC = scanner.nextInt();
-            int toR = scanner.nextInt();
-            int toC = scanner.nextInt();
 
-            Coordinate from = new Coordinate(fromR, fromC);
-            Coordinate to = new Coordinate(toR, toC);
-
-            Optional<Coordinate> captured = Optional.empty();
-            if (Math.abs(fromR - toR) == 2 && Math.abs(fromC - toC) == 2) {
-                captured = Optional.of(new Coordinate((fromR + toR) / 2, (fromC + toC) / 2));
-            }
-
-            CheckersMove move = new CheckersMove(from, to, captured);
-            if (!session.executeMove(move)) {
-                System.out.println(" Некоректний хід! (Пам'ятайте про обов'язкове взяття)");
+            if (!session.executeMove(moveOpt.get())) {
+                System.out.println("Некоректний хід! Спробуйте ще раз.");
             }
         }
 
         renderer.render(game);
         System.out.println("=== ГРУ ЗАВЕРШЕНО ===");
-        var res = session.getResult();
-        if (res.isDraw()) {
-            System.out.println("Результат: Нічия!");
+        var result = session.getResult();
+        if (result.isDraw()) {
+            System.out.println("Нічия!");
         } else {
-            System.out.println("Переміг: " + res.winner().orElseThrow().getDefaultName());
+            System.out.println("Переміг: " + result.winner().orElseThrow().getDefaultName());
         }
-        System.out.printf("Фінальні очки -> %s: %d | %s: %d%n%n",
-                PlayerRole.FIRST.getDefaultName(), game.getScore(PlayerRole.FIRST),
-                PlayerRole.SECOND.getDefaultName(), game.getScore(PlayerRole.SECOND));
     }
 }
