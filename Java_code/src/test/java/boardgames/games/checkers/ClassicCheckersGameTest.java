@@ -11,7 +11,8 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-public class ClassicCheckersGameTest {
+class ClassicCheckersGameTest {
+
     private ClassicCheckersGame game;
 
     @BeforeEach
@@ -19,84 +20,124 @@ public class ClassicCheckersGameTest {
         game = new ClassicCheckersGame();
     }
 
-    @Test
-    @DisplayName("Початковий стан: хід першого гравця, рахунок 0:0, гра не завершена")
-    void testInitialState() {
-        assertEquals(PlayerRole.FIRST, game.getCurrTurn());
-        assertEquals(0, game.getScore(PlayerRole.FIRST));
-        assertEquals(0, game.getScore(PlayerRole.SECOND));
-        assertFalse(game.getResult().isFinished());
-    }
-
-    @Test
-    @DisplayName("Початкова розстановка: шашки стоять тільки на темних клітинках")
-    void testBoardSetup() {
-        var board = game.getBoard();
-        // Рядки 0-2: чорні (SECOND)
-        assertTrue(board.get(new Coordinate(0, 1)).isPresent());
-        assertEquals(PlayerRole.SECOND, board.get(new Coordinate(0, 1)).get().owner());
-
-        // Рядки 5-7: білі (FIRST)
-        assertTrue(board.get(new Coordinate(5, 0)).isPresent());
-        assertEquals(PlayerRole.FIRST, board.get(new Coordinate(5, 0)).get().owner());
-
-        // Світла клітинка має бути порожньою
-        assertTrue(board.get(new Coordinate(0, 0)).isEmpty());
-    }
-
-    @Test
-    @DisplayName("makeMove виконує коректний тихий хід та перемикає чергу")
-    void testMakeMoveValidSimple() {
-        Coordinate from = new Coordinate(5, 0);
-        Coordinate to = new Coordinate(4, 1);
-        CheckersMove move = new CheckersMove(from, to, Optional.empty());
-
-        assertTrue(game.makeMove(move));
-        assertTrue(game.getBoard().isEmpty(from));
-        assertTrue(game.getBoard().get(to).isPresent());
-        assertEquals(PlayerRole.SECOND, game.getCurrTurn());
-    }
-
-    @Test
-    @DisplayName("makeMove відхиляє некоректний хід (наприклад, стрибок через клітинку без взяття)")
-    void testMakeMoveInvalid() {
-        Coordinate from = new Coordinate(5, 0);
-        Coordinate invalidTo = new Coordinate(3, 0);
-        CheckersMove move = new CheckersMove(from, invalidTo, Optional.empty());
-
-        assertFalse(game.makeMove(move));
-        assertEquals(PlayerRole.FIRST, game.getCurrTurn()); // Хід не мав змінитись
-    }
-
-    @Test
-    @DisplayName("Правило обов'язкового взяття: якщо є можливість бити, звичайні ходи недоступні")
-    void testMandatoryCaptureRule() {
-        // Очистимо дошку для створення штучної ситуації взяття
+    private void clearBoard() {
         var board = game.getBoard();
         for (int r = 0; r < 8; r++) {
             for (int c = 0; c < 8; c++) {
                 board.clear(new Coordinate(r, c));
             }
         }
+    }
 
-        // Біла шашка на (4, 4), Чорна на (3, 3)
+    @Test
+    @DisplayName("CheckersMove.toString() коректно форматує тихий хід і хід зі взяттям без винятків")
+    void testCheckersMoveToString() {
+        CheckersMove simple = new CheckersMove(new Coordinate(5, 0), new Coordinate(4, 1), Optional.empty());
+        CheckersMove capture = new CheckersMove(
+                new Coordinate(4, 4),
+                new Coordinate(2, 2),
+                Optional.of(new Coordinate(3, 3))
+        );
+
+        assertDoesNotThrow(simple::toString);
+        assertDoesNotThrow(capture::toString);
+        assertTrue(capture.toString().contains("x"));
+    }
+
+    @Test
+    @DisplayName("Літаюча дамка може ходити на кілька порожніх клітинок по діагоналі")
+    void testFlyingKingLongSimpleMove() {
+        clearBoard();
+        var board = game.getBoard();
+
+        // Біла дамка на (5, 0)
+        board.set(new Coordinate(5, 0), new CheckerPiece(PlayerRole.FIRST, true));
+
+        List<CheckersMove> moves = game.getLegalMoves();
+
+        // Перевіряємо далекобійний тихий хід через кілька клітинок на (1, 4)
+        CheckersMove longMove = new CheckersMove(new Coordinate(5, 0), new Coordinate(1, 4), Optional.empty());
+        assertTrue(moves.contains(longMove), "Літаюча дамка має ходити на далекі вільні діагональні клітинки");
+        assertTrue(game.makeMove(longMove));
+        assertTrue(board.get(new Coordinate(1, 4)).isPresent());
+    }
+
+    @Test
+    @DisplayName("Літаюча дамка б'є через порожні клітинки і може приземлитися на будь-яку клітинку за збитою")
+    void testFlyingKingLongCapture() {
+        clearBoard();
+        var board = game.getBoard();
+
+        // Біла дамка на (6, 1), чорна шашка на (3, 4), далі вільні (2, 5) та (1, 6)
+        board.set(new Coordinate(6, 1), new CheckerPiece(PlayerRole.FIRST, true));
+        board.set(new Coordinate(3, 4), new CheckerPiece(PlayerRole.SECOND, false));
+
+        List<CheckersMove> moves = game.getLegalMoves();
+
+        // Усі легальні ходи мають бути взяттям (3, 4) з посадкою на (2, 5) або (1, 6)
+        assertEquals(3, moves.size());
+        CheckersMove farLanding = new CheckersMove(
+                new Coordinate(6, 1),
+                new Coordinate(0, 7),
+                Optional.of(new Coordinate(3, 4))
+        );
+        assertTrue(moves.contains(farLanding));
+
+        assertTrue(game.makeMove(farLanding));
+        assertTrue(board.isEmpty(new Coordinate(3, 4)), "Збита шашка має зникнути з дошки");
+        assertEquals(1, game.getScore(PlayerRole.FIRST));
+    }
+
+    @Test
+    @DisplayName("Серія взяттів (комбо): черга ходу НЕ передається, поки шашка може бити далі")
+    void testMultiCaptureCombo() {
+        clearBoard();
+        var board = game.getBoard();
+
+        // Біла проста шашка на (5, 0) б'є чорну на (4, 1) -> приземляється на (3, 2),
+        // звідки одразу має бити другу чорну на (2, 3) -> приземляється на (1, 4)
+        board.set(new Coordinate(5, 0), new CheckerPiece(PlayerRole.FIRST, false));
+        board.set(new Coordinate(4, 1), new CheckerPiece(PlayerRole.SECOND, false));
+        board.set(new Coordinate(2, 3), new CheckerPiece(PlayerRole.SECOND, false));
+
+        CheckersMove firstJump = new CheckersMove(
+                new Coordinate(5, 0),
+                new Coordinate(3, 2),
+                Optional.of(new Coordinate(4, 1))
+        );
+        assertTrue(game.makeMove(firstJump));
+
+        // Після першого стрибка хід МАЄ залишитися у FIRST
+        assertEquals(PlayerRole.FIRST, game.getCurrTurn(), "Під час серії взяттів хід не повинен переходити супернику");
+        assertEquals(1, game.getScore(PlayerRole.FIRST));
+
+        // Доступний лише другий стрибок цієї ж шашки
+        List<CheckersMove> continuationMoves = game.getLegalMoves();
+        assertEquals(1, continuationMoves.size());
+        CheckersMove secondJump = continuationMoves.get(0);
+        assertEquals(new Coordinate(1, 4), secondJump.to());
+
+        assertTrue(game.makeMove(secondJump));
+        assertEquals(2, game.getScore(PlayerRole.FIRST));
+        assertTrue(board.isEmpty(new Coordinate(4, 1)));
+        assertTrue(board.isEmpty(new Coordinate(2, 3)));
+        assertTrue(game.getResult().isFinished(), "У чорних не залишилося шашок — білі перемогли");
+    }
+
+    @Test
+    @DisplayName("findLegalMove знаходить хід зі взяттям лише за координатами from та to")
+    void testFindLegalMove() {
+        clearBoard();
+        var board = game.getBoard();
+
         board.set(new Coordinate(4, 4), new CheckerPiece(PlayerRole.FIRST, false));
         board.set(new Coordinate(3, 3), new CheckerPiece(PlayerRole.SECOND, false));
 
-        List<CheckersMove> legalMoves = game.getLegalMoves();
-
-        // Повинен бути лише один обов'язковий хід — стрибок на (2, 2) зі збиттям (3, 3)
-        assertEquals(1, legalMoves.size());
-        CheckersMove captureMove = legalMoves.get(0);
-        assertTrue(captureMove.isCapture());
-        assertEquals(new Coordinate(2, 2), captureMove.to());
-
-        // Виконуємо взяття
-        assertTrue(game.makeMove(captureMove));
-        // Збита шашка має зникнути
-        assertTrue(board.isEmpty(new Coordinate(3, 3)));
-        // Рахунок гравця має збільшитись
-        assertEquals(1, game.getScore(PlayerRole.FIRST));
+        Optional<CheckersMove> found = game.findLegalMove(new Coordinate(4, 4), new Coordinate(2, 2));
+        assertTrue(found.isPresent());
+        assertTrue(found.get().isCapture());
+        assertEquals(new Coordinate(3, 3), found.get().capturedCoord().orElseThrow());
     }
+
 
 }

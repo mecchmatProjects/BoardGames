@@ -1,9 +1,14 @@
 package boardgames.games.checkers;
 
-import boardgames.core.*;
+import boardgames.core.Coordinate;
+import boardgames.core.FixedBoard;
+import boardgames.core.Game;
+import boardgames.core.GameResult;
+import boardgames.core.PlayerRole;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public abstract class AbstractCheckersGame implements Game<CheckersMove> {
 
@@ -13,6 +18,8 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
     protected GameResult result;
     protected int scoreFirst = 0;   // Скільки збив гравець 1
     protected int scoreSecond = 0;  // Скільки збив гравець 2
+
+    private Coordinate mandatoryContinuationFrom = null;
 
     public AbstractCheckersGame(int size) {
         this.size = size;
@@ -42,11 +49,10 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
         }
     }
 
-
-    @Override
-    public PlayerRole getCurrTurn(){
+    public PlayerRole getCurrTurn() {
         return currentTurn;
     }
+
 
     @Override
     public GameResult getResult() {
@@ -62,9 +68,29 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
         return board;
     }
 
+    /**
+     * Знаходить коректний CheckersMove (разом із координатою збитої шашки, якщо є)
+     * серед легальних ходів за координатами from та to.
+     */
+    public Optional<CheckersMove> findLegalMove(Coordinate from, Coordinate to) {
+        return getLegalMoves().stream()
+                .filter(m -> m.from().equals(from) && m.to().equals(to))
+                .findFirst();
+    }
+
+    @Override
+    public boolean isValidMove(CheckersMove move) {
+        if (result.isFinished() || move == null) {
+            return false;
+        }
+        return getLegalMoves().contains(move);
+    }
+
     @Override
     public boolean makeMove(CheckersMove move) {
-        if (result.isFinished()) return false;
+        if (result.isFinished() || move == null) {
+            return false;
+        }
 
         List<CheckersMove> legalMoves = getLegalMoves();
         if (!legalMoves.contains(move)) {
@@ -74,9 +100,9 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
         CheckerPiece piece = board.get(move.from()).orElseThrow();
         board.clear(move.from());
 
-        // Якщо був бій
         if (move.isCapture()) {
-            board.clear(move.capturedCoord().get());
+            Coordinate captured = move.capturedCoord().orElseThrow();
+            board.clear(captured);
             if (currentTurn == PlayerRole.FIRST) {
                 scoreFirst++;
             } else {
@@ -84,7 +110,6 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
             }
         }
 
-        // Перевірка на перетворення в дамку
         boolean becameKing = piece.isKing();
         if (!becameKing) {
             if (currentTurn == PlayerRole.FIRST && move.to().row() == 0) {
@@ -94,12 +119,17 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
             }
         }
 
-        board.set(move.to(), becameKing ? piece.promoteToKing() : piece);
+        CheckerPiece updatedPiece = becameKing ? piece.promoteToKing() : piece;
+        board.set(move.to(), updatedPiece);
 
-        // Перемикання ходу
-        currentTurn = currentTurn.opponent();
+        // Якщо хід був зі збиттям — перевіряємо, чи може та сама фігура бити далі
+        if (move.isCapture() && hasCaptureFrom(move.to(), updatedPiece)) {
+            mandatoryContinuationFrom = move.to();
+        } else {
+            mandatoryContinuationFrom = null;
+            currentTurn = currentTurn.opponent();
+        }
 
-        // Перевірка кінця гри (якщо у наступного гравця немає ходів)
         if (getLegalMoves().isEmpty()) {
             result = GameResult.win(currentTurn.opponent());
         }
@@ -109,7 +139,21 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
 
     @Override
     public List<CheckersMove> getLegalMoves() {
-        if (result.isFinished()) return List.of();
+        if (result.isFinished()) {
+            return List.of();
+        }
+
+        if (mandatoryContinuationFrom != null) {
+            var pieceOpt = board.get(mandatoryContinuationFrom);
+            if (pieceOpt.isPresent() && pieceOpt.get().owner() == currentTurn) {
+                List<CheckersMove> continuationCaptures = new ArrayList<>();
+                collectMovesForPiece(mandatoryContinuationFrom, pieceOpt.get(), continuationCaptures, new ArrayList<>());
+                if (!continuationCaptures.isEmpty()) {
+                    return continuationCaptures;
+                }
+            }
+            mandatoryContinuationFrom = null;
+        }
 
         List<CheckersMove> captures = new ArrayList<>();
         List<CheckersMove> simpleMoves = new ArrayList<>();
@@ -124,14 +168,25 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
             }
         }
 
-        // Правило обов'язкового взяття: якщо є бій, ходити просто так не можна
+        // Правило обов'язкового взяття: якщо є ходи зі збиттям, тихі ходи недоступні
         return !captures.isEmpty() ? captures : simpleMoves;
+    }
+
+    private boolean hasCaptureFrom(Coordinate from, CheckerPiece piece) {
+        List<CheckersMove> captures = new ArrayList<>();
+        collectMovesForPiece(from, piece, captures, new ArrayList<>());
+        return !captures.isEmpty();
     }
 
     private void collectMovesForPiece(Coordinate from, CheckerPiece piece,
                                       List<CheckersMove> captures, List<CheckersMove> simpleMoves) {
         int[] dr = {-1, -1, 1, 1};
         int[] dc = {-1, 1, -1, 1};
+
+        if (piece.isKing() && isFlyingKing()) {
+            collectFlyingKingMoves(from, piece, dr, dc, captures, simpleMoves);
+            return;
+        }
 
         int forwardDir = (piece.owner() == PlayerRole.FIRST) ? -1 : 1;
 
@@ -142,13 +197,13 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
             Coordinate step = from.add(dRow, dCol);
             Coordinate jump = from.add(dRow * 2, dCol * 2);
 
-            // Перевірка бою (через одну клітинку)
+            // Перевірка бою через одну клітинку
             if (board.contains(jump) && board.isEmpty(jump) && board.contains(step)) {
                 var middlePiece = board.get(step);
                 if (middlePiece.isPresent() && middlePiece.get().owner() != piece.owner()) {
                     boolean canCapture = piece.isKing() || canManCaptureBackwards() || (dRow == forwardDir);
                     if (canCapture) {
-                        captures.add(new CheckersMove(from, jump, java.util.Optional.of(step)));
+                        captures.add(new CheckersMove(from, jump, Optional.of(step)));
                     }
                 }
             }
@@ -157,10 +212,46 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
             if (board.contains(step) && board.isEmpty(step)) {
                 boolean canStep = piece.isKing() || (dRow == forwardDir);
                 if (canStep) {
-                    simpleMoves.add(new CheckersMove(from, step, java.util.Optional.empty()));
+                    simpleMoves.add(new CheckersMove(from, step, Optional.empty()));
                 }
             }
         }
     }
 
+    private void collectFlyingKingMoves(Coordinate from, CheckerPiece piece,
+                                        int[] dr, int[] dc,
+                                        List<CheckersMove> captures, List<CheckersMove> simpleMoves) {
+        for (int i = 0; i < 4; i++) {
+            int dRow = dr[i];
+            int dCol = dc[i];
+
+            Coordinate enemyCoord = null;
+            int dist = 1;
+
+            while (true) {
+                Coordinate current = from.add(dRow * dist, dCol * dist);
+                if (!board.contains(current)) {
+                    break;
+                }
+
+                var occupantOpt = board.get(current);
+                if (enemyCoord == null) {
+                    if (occupantOpt.isEmpty()) {
+                        simpleMoves.add(new CheckersMove(from, current, Optional.empty()));
+                    } else if (occupantOpt.get().owner() != piece.owner()) {
+                        enemyCoord = current;
+                    } else {
+                        break;
+                    }
+                } else {
+                    if (occupantOpt.isEmpty()) {
+                        captures.add(new CheckersMove(from, current, Optional.of(enemyCoord)));
+                    } else {
+                        break;
+                    }
+                }
+                dist++;
+            }
+        }
+    }
 }
