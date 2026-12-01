@@ -40,6 +40,8 @@ public class Main {
                 continue;
             }
 
+            // Парсери, які читають цілий рядок, мають почати з першого ходу.
+            scanner.skip("(?:\\h*\\R)?");
             GameDescriptor<?> selected = games.get(choice - 1);
             launchDescriptor(selected, scanner);
         }

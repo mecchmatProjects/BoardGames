@@ -1,6 +1,9 @@
 package boardgames.session;
 
 import boardgames.games.checkers.*;
+import boardgames.games.go.GoConsoleParser;
+import boardgames.games.go.GoConsoleRenderer;
+import boardgames.games.go.GoGame;
 
 public final class GameCatalog {
     private GameCatalog() {}
@@ -8,6 +11,7 @@ public final class GameCatalog {
     public static GameRegistry createDefaultRegistry() {
         GameRegistry registry = new GameRegistry();
         registerCheckers(registry);
+        registerGo(registry);
         // Інші учасники команди можуть додати виклик свого методу:
         // registerTicTacToe(registry);
         // registerRenju(registry);
@@ -41,6 +45,17 @@ public final class GameCatalog {
                 InternationalCheckersGame::new,
                 CheckersConsoleRenderer::new,
                 CheckersConsoleParser::new
+        ));
+    }
+
+    public static void registerGo(GameRegistry registry) {
+        registry.register(new GameDescriptor<>(
+                "go",
+                "Го (9×9)",
+                "Два паси поспіль завершують партію. Білі отримують 7,5 очка комі.",
+                GoGame::new,
+                GoConsoleRenderer::new,
+                GoConsoleParser::new
         ));
     }
 }
