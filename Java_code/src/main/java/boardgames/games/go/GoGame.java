@@ -7,9 +7,12 @@ import boardgames.core.GameResult;
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 public class GoGame implements Game<Move> {
     private static final int BOARD_SIZE = 9;
@@ -24,7 +27,10 @@ public class GoGame implements Game<Move> {
 
     @Override
     public String getRules() {
-        return "Чорні ходять першими. Гравці по черзі ставлять камені на вільні перетини дошки.";
+        return "Чорні ходять першими. Гравці по черзі ставлять камені на вільні перетини дошки. "
+                + "Камені одного кольору з'єднуються по горизонталі й вертикалі. "
+                + "Групу суперника без вільних сусідніх перетинів знімають із дошки. "
+                + "Після зняття каменів власна група повинна мати хоча б один вільний сусідній перетин.";
     }
 
     @Override
@@ -39,18 +45,15 @@ public class GoGame implements Game<Move> {
 
     @Override
     public boolean isValidMove(Move move) {
-        return move instanceof Move.Place place
-                && place.to() != null
-                && board.isEmpty(place.to());
+        return tryPlacement(move, false);
     }
 
     @Override
     public boolean makeMove(Move move) {
-        if (!isValidMove(move)) {
+        if (!tryPlacement(move, true)) {
             return false;
         }
 
-        board.set(move.getTo(), currentTurn);
         currentTurn = currentTurn.opponent();
         return true;
     }
@@ -80,5 +83,65 @@ public class GoGame implements Game<Move> {
 
     public Optional<PlayerRole> getStoneAt(Coordinate coordinate) {
         return coordinate == null ? Optional.empty() : board.get(coordinate);
+    }
+
+    private boolean tryPlacement(Move move, boolean apply) {
+        if (!(move instanceof Move.Place place) || place.to() == null || !board.isEmpty(place.to())) {
+            return false;
+        }
+
+        Coordinate point = place.to();
+        PlayerRole opponent = currentTurn.opponent();
+        Set<Coordinate> captured = new HashSet<>();
+        boolean keepPlacement = false;
+        board.set(point, currentTurn);
+        try {
+            for (Coordinate neighbor : neighborsOf(point)) {
+                if (board.get(neighbor).orElse(null) == opponent) {
+                    captured.addAll(findGroupWithoutLiberties(neighbor, opponent));
+                }
+            }
+            captured.forEach(board::clear);
+
+            if (!findGroupWithoutLiberties(point, currentTurn).isEmpty()) {
+                return false;
+            }
+
+            keepPlacement = apply;
+            return true;
+        } finally {
+            if (!keepPlacement) {
+                board.clear(point);
+                captured.forEach(stone -> board.set(stone, opponent));
+            }
+        }
+    }
+
+    private Set<Coordinate> findGroupWithoutLiberties(Coordinate start, PlayerRole owner) {
+        Set<Coordinate> group = new HashSet<>();
+        ArrayDeque<Coordinate> pending = new ArrayDeque<>();
+        group.add(start);
+        pending.add(start);
+
+        while (!pending.isEmpty()) {
+            for (Coordinate neighbor : neighborsOf(pending.remove())) {
+                if (!board.contains(neighbor)) {
+                    continue;
+                }
+
+                PlayerRole neighborOwner = board.get(neighbor).orElse(null);
+                if (neighborOwner == null) {
+                    return Set.of();
+                }
+                if (neighborOwner == owner && group.add(neighbor)) {
+                    pending.add(neighbor);
+                }
+            }
+        }
+        return group;
+    }
+
+    private List<Coordinate> neighborsOf(Coordinate point) {
+        return List.of(point.add(-1, 0), point.add(1, 0), point.add(0, -1), point.add(0, 1));
     }
 }
