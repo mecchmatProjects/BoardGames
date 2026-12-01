@@ -1,4 +1,4 @@
-package boardgames.games;
+package boardgames.games.dots;
 
 import boardgames.core.Coordinate;
 import boardgames.core.FixedBoard;
@@ -10,10 +10,8 @@ import boardgames.core.PlayerRole;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
-import java.util.Set;
 
 /**
  * Реалізація гри "Точки" (захоплення вузлів у полон шляхом оточення).
@@ -71,7 +69,7 @@ public class DotsGame implements Game<Move.Place> {
 
     @Override
     public boolean makeMove(Move.Place move) {
-        if (result.isFinished() || move == null) {
+        if (result.isFinished() || move == null || move.getTo() == null) {
             return false;
         }
 
@@ -83,10 +81,10 @@ public class DotsGame implements Game<Move.Place> {
         board.set(coord, currTurn);
         moveHistory.add(move);
 
-        // Перевірка захоплення ворожих точок після поточного ходу
+        // Спочатку перевіряємо захоплення точок суперника, потім можливий самозахват у готовий контур
         processCaptures(currTurn);
+        processCaptures(currTurn.opponent());
 
-        // Перевірка завершення ходів (дошка заповнена)
         if (moveHistory.size() == boardSize * boardSize) {
             finishGame();
             return true;
@@ -116,6 +114,9 @@ public class DotsGame implements Game<Move.Place> {
 
     @Override
     public int getScore(PlayerRole player) {
+        if (player == null) {
+            return 0;
+        }
         return player == PlayerRole.FIRST ? firstPlayerCaptures : secondPlayerCaptures;
     }
 
@@ -133,7 +134,7 @@ public class DotsGame implements Game<Move.Place> {
         return board;
     }
 
-    public List<Move.Place> getHistory() {
+    public List<Move.Place> getMoveHistory() {
         return Collections.unmodifiableList(moveHistory);
     }
 
@@ -143,7 +144,8 @@ public class DotsGame implements Game<Move.Place> {
 
     /**
      * Алгоритм пошуку оточених областей через обхід у ширину (BFS).
-     * Знаходить усі зв'язні області чужих точок або порожнеч, які не мають виходу до краю дошки.
+     * Захоплюються та приносять бали лише реальні точки суперника всередині замкненої області,
+     * а порожні клітинки всередині контуру залишаються вільними.
      */
     private void processCaptures(PlayerRole capturer) {
         PlayerRole victim = capturer.opponent();
@@ -156,14 +158,15 @@ public class DotsGame implements Game<Move.Place> {
                     List<Coordinate> component = new ArrayList<>();
                     boolean reachesBoundary = floodFillCheck(coord, capturer, visited, component);
 
-                    // Якщо замкнена область суперника не має виходу до краю — точки полонені
                     if (!reachesBoundary && !component.isEmpty()) {
                         for (Coordinate captured : component) {
-                            board.set(captured, capturer);
-                            if (capturer == PlayerRole.FIRST) {
-                                firstPlayerCaptures++;
-                            } else {
-                                secondPlayerCaptures++;
+                            if (board.get(captured).filter(p -> p == victim).isPresent()) {
+                                board.set(captured, capturer);
+                                if (capturer == PlayerRole.FIRST) {
+                                    firstPlayerCaptures++;
+                                } else {
+                                    secondPlayerCaptures++;
+                                }
                             }
                         }
                     }
