@@ -1,4 +1,4 @@
-package boardgames.games;
+package boardgames.games.renju;
 
 import boardgames.core.Coordinate;
 import boardgames.core.Game;
@@ -6,40 +6,60 @@ import boardgames.core.Move;
 import boardgames.core.PlayerRole;
 import boardgames.session.BoardRenderer;
 
+import java.io.PrintStream;
+import java.util.Objects;
+
 public class RenjuConsoleRenderer implements BoardRenderer<Move.Place> {
+
+    private final PrintStream out;
+
+    public RenjuConsoleRenderer() {
+        this(System.out);
+    }
+
+    public RenjuConsoleRenderer(PrintStream out) {
+        this.out = Objects.requireNonNull(out, "PrintStream cannot be null");
+    }
+
     @Override
     public void render(Game<Move.Place> game) {
+        if (game == null) {
+            throw new IllegalArgumentException("Гра не може бути null");
+        }
         if (!(game instanceof RenjuGame renju)) {
-            return;
+            throw new IllegalArgumentException("Очікувалась гра RenjuGame, отримано: " + game.getClass().getSimpleName());
         }
 
         var board = renju.getBoard();
         int size = renju.getBoardSize();
-
-        System.out.println();
-        System.out.print("    ");
-        for (int c = 0; c < size; c++) {
-            System.out.printf("%2d ", c);
+        if (board == null || size <= 0 || board.rows() != size || board.cols() != size) {
+            throw new IllegalStateException("Некоректний стан або розмір дошки RenjuGame");
         }
-        System.out.println();
+
+        out.println();
+        out.print("    ");
+        for (int c = 0; c < size; c++) {
+            out.printf("%2d ", c);
+        }
+        out.println();
 
         for (int r = 0; r < size; r++) {
-            System.out.printf("%2d |", r);
+            out.printf("%2d |", r);
             for (int c = 0; c < size; c++) {
                 var piece = board.get(new Coordinate(r, c));
                 String symbol = " . ";
                 if (piece.isPresent()) {
                     symbol = piece.get() == PlayerRole.FIRST ? " X " : " O ";
                 }
-                System.out.print(symbol);
+                out.print(symbol);
             }
-            System.out.printf("| %d%n", r);
+            out.printf("| %d%n", r);
         }
 
-        System.out.print("    ");
+        out.print("    ");
         for (int c = 0; c < size; c++) {
-            System.out.printf("%2d ", c);
+            out.printf("%2d ", c);
         }
-        System.out.println("\n");
+        out.println("\n");
     }
 }
