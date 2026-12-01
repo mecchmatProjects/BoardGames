@@ -140,6 +140,74 @@ class GoGameTest {
         assertEquals(PlayerRole.SECOND, game.getStoneAt(new Coordinate(8, 8)).orElseThrow());
     }
 
+    @Test
+    @DisplayName("Ко забороняє негайне зворотне взяття і зберігає позицію")
+    void testKoRejectsImmediateRecapture() {
+        createKoPosition();
+
+        Move.Place recapture = new Move.Place(1, 1);
+        assertTrue(game.isValidMove(new Move.Place(6, 6)));
+        assertFalse(game.isValidMove(recapture));
+        assertFalse(game.getLegalMoves().contains(recapture));
+        assertFalse(game.makeMove(recapture));
+        assertFalse(game.isValidMove(recapture));
+        assertTrue(game.getStoneAt(recapture.to()).isEmpty());
+        assertEquals(PlayerRole.FIRST, game.getStoneAt(new Coordinate(1, 2)).orElseThrow());
+        assertEquals(PlayerRole.SECOND, game.getCurrTurn());
+    }
+
+    @Test
+    @DisplayName("Після обміну ходами в іншій частині дошки ко можна взяти назад")
+    void testKoAllowsRecaptureAfterPlayingElsewhere() {
+        createKoPosition();
+        play(6, 6);
+        play(7, 7);
+
+        Move.Place recapture = new Move.Place(1, 1);
+        assertTrue(game.isValidMove(recapture));
+        assertTrue(game.getLegalMoves().contains(recapture));
+        assertTrue(game.makeMove(recapture));
+        assertEquals(PlayerRole.SECOND, game.getStoneAt(recapture.to()).orElseThrow());
+        assertTrue(game.getStoneAt(new Coordinate(1, 2)).isEmpty());
+        assertFalse(game.isValidMove(new Move.Place(1, 2)));
+    }
+
+    @Test
+    @DisplayName("Негайне зворотне взяття дозволене, якщо позиція змінюється")
+    void testKoAllowsRecaptureThatTakesMoreStones() {
+        play(0, 1);
+        play(1, 1);
+        play(1, 0);
+        play(0, 2);
+        play(2, 1);
+        play(2, 2);
+        play(1, 3);
+        play(0, 3);
+        play(8, 8);
+        play(2, 3);
+        play(8, 7);
+        play(1, 4);
+        play(1, 2);
+
+        assertTrue(game.getStoneAt(new Coordinate(1, 1)).isEmpty());
+        play(1, 1);
+        assertEquals(PlayerRole.SECOND, game.getStoneAt(new Coordinate(1, 1)).orElseThrow());
+        assertTrue(game.getStoneAt(new Coordinate(1, 2)).isEmpty());
+        assertTrue(game.getStoneAt(new Coordinate(1, 3)).isEmpty());
+    }
+
+    private void createKoPosition() {
+        play(0, 1);
+        play(1, 1);
+        play(1, 0);
+        play(0, 2);
+        play(2, 1);
+        play(2, 2);
+        play(8, 8);
+        play(1, 3);
+        play(1, 2);
+    }
+
     private void play(int row, int col) {
         Move.Place move = new Move.Place(row, col);
         assertTrue(game.makeMove(move), () -> "Очікувався легальний хід " + move);

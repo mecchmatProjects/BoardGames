@@ -19,6 +19,7 @@ public class GoGame implements Game<Move> {
 
     private final FixedBoard<PlayerRole> board = new FixedBoard<>(BOARD_SIZE, BOARD_SIZE);
     private PlayerRole currentTurn = PlayerRole.FIRST;
+    private String positionBeforeLastMove;
 
     @Override
     public String getName() {
@@ -30,7 +31,8 @@ public class GoGame implements Game<Move> {
         return "Чорні ходять першими. Гравці по черзі ставлять камені на вільні перетини дошки. "
                 + "Камені одного кольору з'єднуються по горизонталі й вертикалі. "
                 + "Групу суперника без вільних сусідніх перетинів знімають із дошки. "
-                + "Після зняття каменів власна група повинна мати хоча б один вільний сусідній перетин.";
+                + "Після зняття каменів власна група повинна мати хоча б один вільний сусідній перетин. "
+                + "Правило ко забороняє хід, який відновлює позицію перед попереднім ходом.";
     }
 
     @Override
@@ -94,6 +96,7 @@ public class GoGame implements Game<Move> {
         PlayerRole opponent = currentTurn.opponent();
         Set<Coordinate> captured = new HashSet<>();
         boolean keepPlacement = false;
+        String positionBeforeMove = apply ? snapshotPosition() : null;
         board.set(point, currentTurn);
         try {
             for (Coordinate neighbor : neighborsOf(point)) {
@@ -107,6 +110,14 @@ public class GoGame implements Game<Move> {
                 return false;
             }
 
+            // Відновити попередню позицію можна лише зворотним взяттям одного каменя.
+            if (captured.size() == 1 && snapshotPosition().equals(positionBeforeLastMove)) {
+                return false;
+            }
+
+            if (apply) {
+                positionBeforeLastMove = positionBeforeMove;
+            }
             keepPlacement = apply;
             return true;
         } finally {
@@ -115,6 +126,19 @@ public class GoGame implements Game<Move> {
                 captured.forEach(stone -> board.set(stone, opponent));
             }
         }
+    }
+
+    private String snapshotPosition() {
+        StringBuilder position = new StringBuilder(BOARD_SIZE * BOARD_SIZE);
+        for (int row = 0; row < BOARD_SIZE; row++) {
+            for (int col = 0; col < BOARD_SIZE; col++) {
+                char stone = board.get(new Coordinate(row, col))
+                        .map(owner -> owner == PlayerRole.FIRST ? 'B' : 'W')
+                        .orElse('.');
+                position.append(stone);
+            }
+        }
+        return position.toString();
     }
 
     private Set<Coordinate> findGroupWithoutLiberties(Coordinate start, PlayerRole owner) {
