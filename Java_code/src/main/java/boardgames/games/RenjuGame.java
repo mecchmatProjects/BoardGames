@@ -1,4 +1,4 @@
-package boardgames.games;
+package boardgames.games.renju;
 
 import boardgames.core.Coordinate;
 import boardgames.core.FixedBoard;
@@ -12,7 +12,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Реалізація гри Рендзю (Гомоку / 5 в ряд) на стандартній дошці 15x15.
+ * Реалізація гри Гомоку (спрощене Рендзю / 5 в ряд) на квадратній дошці (за замовчуванням 15x15).
  */
 public class RenjuGame implements Game<Move.Place> {
     public static final int DEFAULT_SIZE = 15;
@@ -41,14 +41,15 @@ public class RenjuGame implements Game<Move.Place> {
 
     @Override
     public String getName() {
-        return "Рендзю";
+        return "Рендзю (Гомоку 5 в ряд)";
     }
 
     @Override
     public String getRules() {
-        return "Гравці по черзі ставлять фішки на перетини сітки " + boardSize + "x" + boardSize + ". " +
-               "Перемагає той, хто першим збудує безперервну лінію з 5 своїх фішок " +
-               "по горизонталі, вертикалі або діагоналі.";
+        return "Класичне Гомоку (5 в ряд без фолів Рендзю): гравці по черзі ставлять фішки на перетини сітки "
+                + boardSize + "x" + boardSize + ". Перемагає той, хто першим збудує безперервну лінію "
+                + "з 5 або більше своїх фішок по горизонталі, вертикалі або діагоналі. "
+                + "Якщо все поле заповнене без виграшної лінії — нічия.";
     }
 
     @Override
@@ -63,7 +64,7 @@ public class RenjuGame implements Game<Move.Place> {
 
     @Override
     public boolean makeMove(Move.Place move) {
-        if (result.isFinished() || move == null) {
+        if (result.isFinished() || move == null || move.getTo() == null) {
             return false;
         }
 
@@ -109,7 +110,7 @@ public class RenjuGame implements Game<Move.Place> {
 
     @Override
     public int getScore(PlayerRole player) {
-        if (!result.isFinished()) {
+        if (!result.isFinished() || player == null) {
             return 0;
         }
         return result.winner()
@@ -122,7 +123,7 @@ public class RenjuGame implements Game<Move.Place> {
         return board;
     }
 
-    public List<Move.Place> getHistory() {
+    public List<Move.Place> getMoveHistory() {
         return Collections.unmodifiableList(moveHistory);
     }
 
