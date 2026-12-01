@@ -27,7 +27,8 @@ class GoGameTest {
         assertEquals(0, game.getScore(PlayerRole.SECOND));
 
         var moves = game.getLegalMoves();
-        assertEquals(81, moves.size());
+        assertEquals(82, moves.size());
+        assertTrue(moves.contains(GoPass.INSTANCE));
         for (int row = 0; row < 9; row++) {
             for (int col = 0; col < 9; col++) {
                 Move.Place move = new Move.Place(row, col);
@@ -53,7 +54,7 @@ class GoGameTest {
         assertTrue(game.makeMove(secondMove));
         assertEquals(PlayerRole.SECOND, game.getStoneAt(secondMove.to()).orElseThrow());
         assertEquals(PlayerRole.FIRST, game.getCurrTurn());
-        assertEquals(79, game.getLegalMoves().size());
+        assertEquals(80, game.getLegalMoves().size());
     }
 
     @Test
@@ -77,7 +78,7 @@ class GoGameTest {
 
         assertEquals(PlayerRole.SECOND, game.getCurrTurn());
         assertEquals(PlayerRole.FIRST, game.getStoneAt(occupied.to()).orElseThrow());
-        assertEquals(80, game.getLegalMoves().size());
+        assertEquals(81, game.getLegalMoves().size());
     }
 
     @Test
@@ -194,6 +195,74 @@ class GoGameTest {
         assertEquals(PlayerRole.SECOND, game.getStoneAt(new Coordinate(1, 1)).orElseThrow());
         assertTrue(game.getStoneAt(new Coordinate(1, 2)).isEmpty());
         assertTrue(game.getStoneAt(new Coordinate(1, 3)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Два паси завершують партію, а на порожній дошці виграють білі за комі")
+    void testConsecutivePassesFinishGame() {
+        assertTrue(game.isValidMove(GoPass.INSTANCE));
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+        assertFalse(game.getResult().isFinished());
+        assertEquals(PlayerRole.SECOND, game.getCurrTurn());
+        assertTrue(game.getStoneAt(new Coordinate(0, 0)).isEmpty());
+
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+        assertTrue(game.getResult().isFinished());
+        assertEquals(PlayerRole.SECOND, game.getResult().winner().orElseThrow());
+        assertEquals(0.0, game.getScoreWithKomi(PlayerRole.FIRST));
+        assertEquals(7.5, game.getScoreWithKomi(PlayerRole.SECOND));
+        assertTrue(game.getLegalMoves().isEmpty());
+        assertFalse(game.isValidMove(GoPass.INSTANCE));
+        assertFalse(game.makeMove(GoPass.INSTANCE));
+        Move.Place placement = new Move.Place(4, 4);
+        assertFalse(game.isValidMove(placement));
+        assertFalse(game.makeMove(placement));
+        assertTrue(game.getStoneAt(placement.to()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Постановка каменя перериває серію пасів, а відхилений хід зберігає її")
+    void testPassStreakOnlyResetsOnSuccessfulPlacement() {
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+        play(4, 4);
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+        assertFalse(game.getResult().isFinished());
+        assertFalse(game.makeMove(new Move.Place(4, 4)));
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+        assertTrue(game.getResult().isFinished());
+    }
+
+    @Test
+    @DisplayName("Площа включає камені й оточені одним кольором перетини")
+    void testAreaScoreCountsTerritoryAndExcludesSharedSpace() {
+        play(0, 1);
+        play(8, 7);
+        play(1, 0);
+        play(7, 8);
+        play(0, 4);
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+
+        assertEquals(4, game.getScore(PlayerRole.FIRST));
+        assertEquals(3, game.getScore(PlayerRole.SECOND));
+        assertEquals(10.5, game.getScoreWithKomi(PlayerRole.SECOND));
+        assertEquals(PlayerRole.SECOND, game.getResult().winner().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("Чорні виграють із перевагою в площі понад 7,5 очка")
+    void testBlackWinsWhenAreaLeadExceedsKomi() {
+        play(0, 0);
+        play(8, 8);
+        for (int col = 1; col < 9; col++) {
+            play(0, col);
+            assertTrue(game.makeMove(GoPass.INSTANCE));
+        }
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+
+        assertEquals(9.0, game.getScoreWithKomi(PlayerRole.FIRST));
+        assertEquals(8.5, game.getScoreWithKomi(PlayerRole.SECOND));
+        assertEquals(PlayerRole.FIRST, game.getResult().winner().orElseThrow());
     }
 
     private void createKoPosition() {

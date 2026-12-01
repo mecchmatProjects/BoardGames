@@ -9,16 +9,23 @@ import boardgames.core.PlayerRole;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 public class GoGame implements Game<Move> {
     private static final int BOARD_SIZE = 9;
+    private static final double WHITE_KOMI = 7.5;
 
     private final FixedBoard<PlayerRole> board = new FixedBoard<>(BOARD_SIZE, BOARD_SIZE);
+    private final Map<PlayerRole, Integer> areaScores = new EnumMap<>(PlayerRole.class);
     private PlayerRole currentTurn = PlayerRole.FIRST;
+    private GameResult result = GameResult.inProgress();
+    private int consecutivePasses;
     private String positionBeforeLastMove;
 
     @Override
@@ -32,7 +39,9 @@ public class GoGame implements Game<Move> {
                 + "Камені одного кольору з'єднуються по горизонталі й вертикалі. "
                 + "Групу суперника без вільних сусідніх перетинів знімають із дошки. "
                 + "Після зняття каменів власна група повинна мати хоча б один вільний сусідній перетин. "
-                + "Правило ко забороняє хід, який відновлює позицію перед попереднім ходом.";
+                + "Правило ко забороняє хід, який відновлює позицію перед попереднім ходом. "
+                + "Два паси поспіль завершують партію. За кожен камінь на дошці й кожен оточений "
+                + "порожній перетин гравець отримує одне очко. Білі додатково отримують 7,5 очка комі.";
     }
 
     @Override
@@ -42,18 +51,31 @@ public class GoGame implements Game<Move> {
 
     @Override
     public GameResult getResult() {
-        return GameResult.inProgress();
+        return result;
     }
 
     @Override
     public boolean isValidMove(Move move) {
-        return tryPlacement(move, false);
+        return !result.isFinished() && (move == GoPass.INSTANCE || tryPlacement(move, false));
     }
 
     @Override
     public boolean makeMove(Move move) {
-        if (!tryPlacement(move, true)) {
+        if (result.isFinished()) {
             return false;
+        }
+
+        if (move == GoPass.INSTANCE) {
+            positionBeforeLastMove = null;
+            consecutivePasses++;
+            if (consecutivePasses == 2) {
+                finishGame();
+            }
+        } else {
+            if (!tryPlacement(move, true)) {
+                return false;
+            }
+            consecutivePasses = 0;
         }
 
         currentTurn = currentTurn.opponent();
@@ -62,6 +84,10 @@ public class GoGame implements Game<Move> {
 
     @Override
     public List<Move> getLegalMoves() {
+        if (result.isFinished()) {
+            return List.of();
+        }
+
         List<Move> moves = new ArrayList<>();
         for (int row = 0; row < BOARD_SIZE; row++) {
             for (int col = 0; col < BOARD_SIZE; col++) {
@@ -71,12 +97,19 @@ public class GoGame implements Game<Move> {
                 }
             }
         }
+        moves.add(GoPass.INSTANCE);
         return moves;
     }
 
+    /** Площа гравця після завершення партії в цілих очках. */
     @Override
     public int getScore(PlayerRole player) {
-        return 0;
+        return areaScores.getOrDefault(player, 0);
+    }
+
+    /** Точні очки за площею та комі. Площа підраховується після двох пасів. */
+    public double getScoreWithKomi(PlayerRole player) {
+        return getScore(player) + (player == PlayerRole.SECOND ? WHITE_KOMI : 0);
     }
 
     public int getBoardSize() {
@@ -85,6 +118,53 @@ public class GoGame implements Game<Move> {
 
     public Optional<PlayerRole> getStoneAt(Coordinate coordinate) {
         return coordinate == null ? Optional.empty() : board.get(coordinate);
+    }
+
+    private void finishGame() {
+        Set<Coordinate> visited = new HashSet<>();
+        for (int row = 0; row < BOARD_SIZE; row++) {
+            for (int col = 0; col < BOARD_SIZE; col++) {
+                Coordinate point = new Coordinate(row, col);
+                PlayerRole owner = board.get(point).orElse(null);
+                if (owner != null) {
+                    areaScores.merge(owner, 1, Integer::sum);
+                } else if (visited.add(point)) {
+                    countTerritory(point, visited);
+                }
+            }
+        }
+
+        PlayerRole winner = getScoreWithKomi(PlayerRole.FIRST) > getScoreWithKomi(PlayerRole.SECOND)
+                ? PlayerRole.FIRST : PlayerRole.SECOND;
+        result = GameResult.win(winner);
+    }
+
+    private void countTerritory(Coordinate start, Set<Coordinate> visited) {
+        Set<PlayerRole> borders = EnumSet.noneOf(PlayerRole.class);
+        ArrayDeque<Coordinate> pending = new ArrayDeque<>();
+        pending.add(start);
+        int size = 0;
+
+        while (!pending.isEmpty()) {
+            Coordinate point = pending.remove();
+            size++;
+            for (Coordinate neighbor : neighborsOf(point)) {
+                if (!board.contains(neighbor)) {
+                    continue;
+                }
+
+                PlayerRole owner = board.get(neighbor).orElse(null);
+                if (owner != null) {
+                    borders.add(owner);
+                } else if (visited.add(neighbor)) {
+                    pending.add(neighbor);
+                }
+            }
+        }
+
+        if (borders.size() == 1) {
+            areaScores.merge(borders.iterator().next(), size, Integer::sum);
+        }
     }
 
     private boolean tryPlacement(Move move, boolean apply) {
