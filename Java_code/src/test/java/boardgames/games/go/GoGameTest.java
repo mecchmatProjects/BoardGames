@@ -105,6 +105,55 @@ class GoGameTest {
     }
 
     @Test
+    @DisplayName("Захоплення в куті залишає діагональний камінь суперника на дошці")
+    void testDiagonalStonesAreSeparateGroups() {
+        play(0, 1);
+        play(0, 0);
+        play(8, 8);
+        play(1, 1);
+        play(1, 0);
+
+        assertTrue(game.getStoneAt(new Coordinate(0, 0)).isEmpty());
+        assertEquals(PlayerRole.SECOND, game.getStoneAt(new Coordinate(1, 1)).orElseThrow());
+    }
+
+    @Test
+    @DisplayName("Камінь у куті виживає завдяки вільному перетину сусіднього каменя")
+    void testPlacementCanUseConnectedStonesLiberty() {
+        play(0, 1);
+        play(1, 0);
+        play(8, 8);
+        play(0, 2);
+
+        Move.Place corner = new Move.Place(0, 0);
+        assertTrue(game.isValidMove(corner));
+        play(0, 0);
+        assertEquals(PlayerRole.FIRST, game.getStoneAt(corner.to()).orElseThrow());
+
+        play(1, 1);
+        assertTrue(game.getStoneAt(corner.to()).isEmpty());
+        assertTrue(game.getStoneAt(new Coordinate(0, 1)).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Постановка в останній вільний перетин своєї групи заборонена")
+    void testCannotFillLastLibertyOfOwnGroup() {
+        play(0, 1);
+        play(0, 2);
+        play(8, 8);
+        play(1, 1);
+        play(8, 7);
+        play(1, 0);
+
+        Move.Place lastLiberty = new Move.Place(0, 0);
+        assertFalse(game.getLegalMoves().contains(lastLiberty));
+        assertFalse(game.makeMove(lastLiberty));
+        assertTrue(game.getStoneAt(lastLiberty.to()).isEmpty());
+        assertEquals(PlayerRole.FIRST, game.getStoneAt(new Coordinate(0, 1)).orElseThrow());
+        assertEquals(PlayerRole.FIRST, game.getCurrTurn());
+    }
+
+    @Test
     @DisplayName("Самозахоплення заборонено й воно не змінює стан гри")
     void testRejectsSuicide() {
         play(8, 8);
@@ -171,6 +220,20 @@ class GoGameTest {
         assertEquals(PlayerRole.SECOND, game.getStoneAt(recapture.to()).orElseThrow());
         assertTrue(game.getStoneAt(new Coordinate(1, 2)).isEmpty());
         assertFalse(game.isValidMove(new Move.Place(1, 2)));
+    }
+
+    @Test
+    @DisplayName("Пас і відповідь в іншій частині дошки дозволяють взяти ко назад")
+    void testKoAllowsRecaptureAfterPassAndPlacement() {
+        createKoPosition();
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+        play(7, 7);
+        play(1, 1);
+
+        assertTrue(game.getStoneAt(new Coordinate(1, 2)).isEmpty());
+        assertEquals(PlayerRole.SECOND, game.getStoneAt(new Coordinate(1, 1)).orElseThrow());
+        assertFalse(game.isValidMove(new Move.Place(1, 2)));
+        assertFalse(game.getResult().isFinished());
     }
 
     @Test
@@ -263,6 +326,23 @@ class GoGameTest {
         assertEquals(9.0, game.getScoreWithKomi(PlayerRole.FIRST));
         assertEquals(8.5, game.getScoreWithKomi(PlayerRole.SECOND));
         assertEquals(PlayerRole.FIRST, game.getResult().winner().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("Звільнені захопленням перетини враховуються в площі по одному разу")
+    void testAreaScoreAfterCaptureDoesNotCountPrisonersSeparately() {
+        play(1, 0);
+        play(0, 0);
+        play(1, 1);
+        play(0, 1);
+        play(0, 2);
+        play(8, 8);
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+        assertTrue(game.makeMove(GoPass.INSTANCE));
+
+        assertEquals(5.0, game.getScoreWithKomi(PlayerRole.FIRST));
+        assertEquals(8.5, game.getScoreWithKomi(PlayerRole.SECOND));
+        assertEquals(PlayerRole.SECOND, game.getResult().winner().orElseThrow());
     }
 
     private void createKoPosition() {

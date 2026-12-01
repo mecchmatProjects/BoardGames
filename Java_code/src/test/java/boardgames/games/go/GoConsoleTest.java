@@ -2,6 +2,7 @@ package boardgames.games.go;
 
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
+import boardgames.session.GameCatalog;
 import boardgames.session.GameSession;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,28 @@ class GoConsoleTest {
     }
 
     @Test
+    @DisplayName("Координата поза діапазоном int не заважає прочитати наступний хід")
+    void testIntegerOverflowWithWindowsLineEndings() {
+        try (Scanner scanner = new Scanner("2147483648 0\r\n8 0\r\nPaSs\r\n")) {
+            assertEquals(new Move.Place(8, 0), parser.parse(scanner).orElseThrow());
+            assertSame(GoPass.INSTANCE, parser.parse(scanner).orElseThrow());
+        }
+
+        assertEquals(1, output.toString(StandardCharsets.UTF_8)
+                .split("Некоректний ввід", -1).length - 1);
+    }
+
+    @Test
+    @DisplayName("Парсер завершує читання, якщо після помилки закінчився ввід")
+    void testEndOfInputAfterInvalidLine() {
+        try (Scanner scanner = new Scanner("7")) {
+            assertTrue(parser.parse(scanner).isEmpty());
+        }
+
+        assertTrue(output.toString(StandardCharsets.UTF_8).contains("Некоректний ввід"));
+    }
+
+    @Test
     @DisplayName("Консоль показує координати, камені та фінальний рахунок з комі")
     void testRendersBoardAndFinalScore() {
         GoGame game = new GoGame();
@@ -75,5 +98,24 @@ class GoConsoleTest {
         assertTrue(game.makeMove(GoPass.INSTANCE));
         renderer.render(game);
         assertTrue(output.toString(StandardCharsets.UTF_8).contains("чорні 1,0, білі 8,5"));
+    }
+
+    @Test
+    @DisplayName("Каталог підключає консольні компоненти Го та створює нову партію при кожному запуску")
+    void testCatalogCreatesIndependentGames() {
+        var descriptor = GameCatalog.createDefaultRegistry().getGames().stream()
+                .filter(game -> game.id().equals("go"))
+                .findFirst()
+                .orElseThrow();
+        assertInstanceOf(GoConsoleParser.class, descriptor.parserFactory().get());
+        assertInstanceOf(GoConsoleRenderer.class, descriptor.rendererFactory().get());
+
+        GoGame firstGame = assertInstanceOf(GoGame.class, descriptor.gameFactory().get());
+        assertTrue(firstGame.makeMove(new Move.Place(0, 0)));
+
+        GoGame newGame = assertInstanceOf(GoGame.class, descriptor.gameFactory().get());
+        assertTrue(newGame.isValidMove(new Move.Place(0, 0)));
+        assertEquals(PlayerRole.FIRST, newGame.getCurrTurn());
+        assertFalse(newGame.getResult().isFinished());
     }
 }
