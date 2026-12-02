@@ -9,6 +9,7 @@ import java.util.Scanner;
 public class CheckersConsoleParser implements MoveParser<CheckersMove> {
     private boolean exitRequested;
 
+    @Override
     public boolean isExitRequested() {
         return exitRequested;
     }

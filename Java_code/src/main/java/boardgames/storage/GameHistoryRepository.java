@@ -1,8 +1,15 @@
 package boardgames.storage;
 
+import boardgames.core.Game;
+import boardgames.core.Move;
 import boardgames.core.PlayerRole;
 import boardgames.games.checkers.AbstractCheckersGame;
 import boardgames.games.checkers.CheckersMove;
+import boardgames.games.dots.DotsGame;
+import boardgames.games.go.GoGame;
+import boardgames.games.go.GoPass;
+import boardgames.games.renju.RenjuGame;
+import boardgames.games.tictactoe.TicTacToeGame;
 import boardgames.session.GameSession;
 
 import java.sql.Connection;
@@ -17,6 +24,12 @@ import java.util.UUID;
 
 public class GameHistoryRepository {
     public static final String CHECKERS_MOVE_TYPE = "CHECKERS_MOVE";
+    public static final String GO_PLACE_TYPE = "GO_PLACE";
+    public static final String GO_PASS_TYPE = "GO_PASS";
+    public static final String PLACE_TYPE = "PLACE";
+
+    private record GameFormat(String title, int rulesVersion, Integer rows, Integer columns) {}
+    private record EncodedMove(String type, String payload) {}
     private static final String SELECT_GAMES = """
             SELECT g.id, g.game_type, g.title, g.rules_version, g.board_rows, g.board_cols,
                    g.settings, g.started_at, g.finished_at, g.status, g.winner_role,
@@ -142,16 +155,27 @@ public class GameHistoryRepository {
     public UUID saveCheckersGame(
             String gameType, GameSession<?> session, Instant startedAt, Instant finishedAt, Status status
     ) throws SQLException {
-        if (!(session.getGame() instanceof AbstractCheckersGame game)
+        if (!(session.getGame() instanceof AbstractCheckersGame)
                 || status == null || session.isFinished() != (status == Status.COMPLETED)) {
             throw new IllegalArgumentException("Стан партії шашок не відповідає статусу для збереження.");
         }
+        return saveGame(gameType, session, startedAt, finishedAt, status);
+    }
+
+    public UUID saveGame(
+            String gameType, GameSession<?> session, Instant startedAt, Instant finishedAt, Status status
+    ) throws SQLException {
+        if (status == null || session.isFinished() != (status == Status.COMPLETED)) {
+            throw new IllegalArgumentException("Стан партії не відповідає статусу для збереження.");
+        }
+        Game<?> game = session.getGame();
+        GameFormat format = gameFormat(game);
 
         UUID id = UUID.randomUUID();
         try (Connection connection = database.openConnection()) {
             connection.setAutoCommit(false);
             try {
-                insertGame(connection, id, gameType, game, startedAt, finishedAt, status);
+                insertGame(connection, id, gameType, game, format, startedAt, finishedAt, status);
                 insertPlayers(connection, id, session);
                 insertMoves(connection, id, session);
                 connection.commit();
@@ -163,6 +187,28 @@ public class GameHistoryRepository {
         return id;
     }
 
+    private GameFormat gameFormat(Game<?> game) {
+        if (game instanceof AbstractCheckersGame checkers) {
+            return new GameFormat(game.getName(), AbstractCheckersGame.RULES_VERSION,
+                    checkers.getBoard().rows(), checkers.getBoard().cols());
+        }
+        if (game instanceof GoGame go) {
+            return new GameFormat(game.getName(), GoGame.RULES_VERSION, go.getBoardSize(), go.getBoardSize());
+        }
+        if (game instanceof DotsGame dots) {
+            return new GameFormat(game.getName(), DotsGame.RULES_VERSION, dots.getBoardSize(), dots.getBoardSize());
+        }
+        if (game instanceof RenjuGame renju) {
+            return new GameFormat(game.getName(), RenjuGame.RULES_VERSION, renju.getBoardSize(), renju.getBoardSize());
+        }
+        if (game instanceof TicTacToeGame ticTacToe) {
+            Integer size = ticTacToe.isInfinite() ? null : ticTacToe.getSize();
+            String field = size == null ? "нескінченне поле" : size + "×" + size;
+            return new GameFormat(game.getName() + " (" + field + ")", TicTacToeGame.RULES_VERSION, size, size);
+        }
+        throw new IllegalArgumentException("Ця гра не підтримує збереження партій.");
+    }
+
     private void rollback(Connection connection, Exception exception) {
         try {
             connection.rollback();
@@ -172,7 +218,7 @@ public class GameHistoryRepository {
     }
 
     private void insertGame(
-            Connection connection, UUID id, String gameType, AbstractCheckersGame game,
+            Connection connection, UUID id, String gameType, Game<?> game, GameFormat format,
             Instant startedAt, Instant finishedAt, Status status
     ) throws SQLException {
         try (var statement = connection.prepareStatement("""
@@ -182,10 +228,10 @@ public class GameHistoryRepository {
                 """)) {
             statement.setString(1, id.toString());
             statement.setString(2, gameType);
-            statement.setString(3, game.getName());
-            statement.setInt(4, AbstractCheckersGame.RULES_VERSION);
-            statement.setInt(5, game.getBoard().rows());
-            statement.setInt(6, game.getBoard().cols());
+            statement.setString(3, format.title());
+            statement.setInt(4, format.rulesVersion());
+            statement.setObject(5, format.rows());
+            statement.setObject(6, format.columns());
             statement.setString(7, startedAt.toString());
             statement.setString(8, finishedAt.toString());
             statement.setString(9, status.name());
@@ -202,7 +248,11 @@ public class GameHistoryRepository {
                 statement.setString(1, id.toString());
                 statement.setString(2, role.name());
                 statement.setString(3, session.getPlayer(role).name());
-                statement.setInt(4, session.getGame().getScore(role) * 2);
+                Game<?> game = session.getGame();
+                int score = game instanceof GoGame go && go.getResult().isFinished()
+                        ? (int) (go.getScoreWithKomi(role) * 2)
+                        : game.getScore(role) * 2;
+                statement.setInt(4, score);
                 statement.addBatch();
             }
             statement.executeBatch();
@@ -216,17 +266,30 @@ public class GameHistoryRepository {
                 """)) {
             int step = 1;
             for (var played : session.getPlayedMoves()) {
-                CheckersMove move = (CheckersMove) played.move();
+                EncodedMove move = encodeMove(session.getGame(), played.move());
                 statement.setString(1, id.toString());
                 statement.setInt(2, step++);
                 statement.setString(3, played.player().name());
-                statement.setString(4, CHECKERS_MOVE_TYPE);
-                // Рушій обчислює взяття за координатами й позицією перед ходом.
-                statement.setString(5, "{\"from\":[%d,%d],\"to\":[%d,%d]}".formatted(
-                        move.from().row(), move.from().col(), move.to().row(), move.to().col()));
+                statement.setString(4, move.type());
+                statement.setString(5, move.payload());
                 statement.addBatch();
             }
             statement.executeBatch();
         }
+    }
+
+    private EncodedMove encodeMove(Game<?> game, Move move) {
+        if (move instanceof CheckersMove checkers) {
+            return new EncodedMove(CHECKERS_MOVE_TYPE, "{\"from\":[%d,%d],\"to\":[%d,%d]}".formatted(
+                    checkers.from().row(), checkers.from().col(), checkers.to().row(), checkers.to().col()));
+        }
+        if (move instanceof Move.Place place) {
+            return new EncodedMove(game instanceof GoGame ? GO_PLACE_TYPE : PLACE_TYPE,
+                    "{\"to\":[%d,%d]}".formatted(place.to().row(), place.to().col()));
+        }
+        if (move == GoPass.INSTANCE) {
+            return new EncodedMove(GO_PASS_TYPE, "{}");
+        }
+        throw new IllegalArgumentException("Невідомий тип ходу для архіву.");
     }
 }

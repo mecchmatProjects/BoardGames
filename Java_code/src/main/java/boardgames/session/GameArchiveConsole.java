@@ -1,7 +1,15 @@
 package boardgames.session;
 
 import boardgames.core.PlayerRole;
+import boardgames.games.checkers.AbstractCheckersGame;
 import boardgames.games.checkers.CheckersConsoleRenderer;
+import boardgames.games.dots.DotsConsoleRenderer;
+import boardgames.games.dots.DotsGame;
+import boardgames.games.go.GoConsoleRenderer;
+import boardgames.games.go.GoGame;
+import boardgames.games.renju.RenjuConsoleRenderer;
+import boardgames.games.renju.RenjuGame;
+import boardgames.games.tictactoe.TicTacToeRenderer;
 import boardgames.storage.GameHistoryRepository;
 import boardgames.storage.GameHistoryRepository.ArchivedGame;
 import boardgames.storage.GameHistoryRepository.GameSummary;
@@ -15,6 +23,10 @@ public class GameArchiveConsole {
     private final GameHistoryRepository repository;
     private final GameRegistry registry;
     private final CheckersConsoleRenderer renderer = new CheckersConsoleRenderer();
+    private final GoConsoleRenderer goRenderer = new GoConsoleRenderer();
+    private final DotsConsoleRenderer dotsRenderer = new DotsConsoleRenderer();
+    private final RenjuConsoleRenderer renjuRenderer = new RenjuConsoleRenderer();
+    private final TicTacToeRenderer ticTacToeRenderer = new TicTacToeRenderer();
 
     public GameArchiveConsole(GameHistoryRepository repository, GameRegistry registry) {
         this.repository = repository;
@@ -71,8 +83,13 @@ public class GameArchiveConsole {
     }
 
     private void playReplay(ArchivedGame archive, Scanner scanner) {
-        CheckersReplay replay = new CheckersReplay(archive, registry);
         GameSummary summary = archive.summary();
+        GameReplay<?> replay = switch (summary.gameType()) {
+            case "go" -> new GoReplay(archive, registry);
+            case "checkers-classic", "checkers-english", "checkers-international" ->
+                    new CheckersReplay(archive, registry);
+            default -> new PlacementReplay(archive, registry);
+        };
         System.out.printf("%n%s | %s%n", summary.title(), describeResult(summary));
         renderStep(replay, summary);
 
@@ -106,13 +123,26 @@ public class GameArchiveConsole {
         }
     }
 
-    private void renderStep(CheckersReplay replay, GameSummary summary) {
+    private void renderStep(GameReplay<?> replay, GameSummary summary) {
         var game = replay.getGame();
         System.out.printf("%nКрок %d/%d%n", replay.getStep(), replay.getTotalSteps());
-        renderer.render(game);
-        System.out.printf("Рахунок — %s %d, %s %d%n",
-                summary.firstPlayer().name(), game.getScore(PlayerRole.FIRST),
-                summary.secondPlayer().name(), game.getScore(PlayerRole.SECOND));
+        if (game instanceof GoGame go) {
+            goRenderer.render(go);
+        } else if (game instanceof AbstractCheckersGame checkers) {
+            renderer.render(checkers);
+            System.out.printf("Рахунок — %s %d, %s %d%n",
+                    summary.firstPlayer().name(), checkers.getScore(PlayerRole.FIRST),
+                    summary.secondPlayer().name(), checkers.getScore(PlayerRole.SECOND));
+        } else if (replay instanceof PlacementReplay placement) {
+            var placementGame = placement.getGame();
+            if (placementGame instanceof DotsGame) {
+                dotsRenderer.render(placementGame);
+            } else if (placementGame instanceof RenjuGame) {
+                renjuRenderer.render(placementGame);
+            } else {
+                ticTacToeRenderer.render(placementGame);
+            }
+        }
     }
 
     private String describeResult(GameSummary summary) {

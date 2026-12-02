@@ -3,15 +3,20 @@ package boardgames.games.tictactoe;
 import boardgames.Main;
 import boardgames.session.GameCatalog;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.nio.file.Path;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TicTacToeMenuTest {
+    @TempDir
+    Path directory;
+
     @Test
     void playsFromSharedMenuAndReturnsAfterWinningOrQuitting() {
         String input = menuChoice("tictactoe-classic") + """
@@ -30,14 +35,22 @@ class TicTacToeMenuTest {
 
         var originalIn = System.in;
         var originalOut = System.out;
+        String property = "boardgames.history.path";
+        String originalHistoryPath = System.getProperty(property);
         var output = new ByteArrayOutputStream();
         try (var stream = new PrintStream(output, true, UTF_8)) {
             System.setIn(new ByteArrayInputStream(input.getBytes(UTF_8)));
             System.setOut(stream);
+            System.setProperty(property, directory.resolve("games.sqlite").toString());
             Main.main(new String[0]);
         } finally {
             System.setIn(originalIn);
             System.setOut(originalOut);
+            if (originalHistoryPath == null) {
+                System.clearProperty(property);
+            } else {
+                System.setProperty(property, originalHistoryPath);
+            }
         }
 
         String result = output.toString(UTF_8);

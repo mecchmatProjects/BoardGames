@@ -6,80 +6,36 @@ import boardgames.games.checkers.CheckersMove;
 import boardgames.storage.GameHistoryRepository;
 import boardgames.storage.GameHistoryRepository.ArchivedGame;
 import boardgames.storage.GameHistoryRepository.ArchivedMove;
+import boardgames.storage.GameHistoryRepository.GameSummary;
 
 import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-public class CheckersReplay {
+public class CheckersReplay extends GameReplay<AbstractCheckersGame> {
     private static final Pattern MOVE_PAYLOAD = Pattern.compile(
             "\\{\"from\":\\[([0-9]+),([0-9]+)\\],\"to\":\\[([0-9]+),([0-9]+)\\]\\}");
 
-    private final ArchivedGame archive;
-    private final GameDescriptor<?> descriptor;
-    private AbstractCheckersGame game;
-    private int step;
-
     public CheckersReplay(ArchivedGame archive, GameRegistry registry) {
-        this.archive = archive;
-        if (archive.summary().rulesVersion() != AbstractCheckersGame.RULES_VERSION) {
+        super(archive, registry, descriptor -> createInitialGame(archive.summary(), descriptor));
+    }
+
+    private static AbstractCheckersGame createInitialGame(GameSummary summary, GameDescriptor<?> descriptor) {
+        if (summary.rulesVersion() != AbstractCheckersGame.RULES_VERSION) {
             throw new IllegalArgumentException("Ця версія правил шашок не підтримується.");
         }
-        descriptor = registry.getGames().stream()
-                .filter(entry -> entry.id().equals(archive.summary().gameType()))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Режим збереженої партії відсутній у каталозі."));
-        game = createInitialGame();
-    }
-
-    public AbstractCheckersGame getGame() {
-        return game;
-    }
-
-    public int getStep() {
-        return step;
-    }
-
-    public int getTotalSteps() {
-        return archive.moves().size();
-    }
-
-    public boolean next() {
-        if (step == getTotalSteps()) {
-            return false;
-        }
-        applyStep(game, step);
-        step++;
-        return true;
-    }
-
-    public boolean previous() {
-        if (step == 0) {
-            return false;
-        }
-        AbstractCheckersGame previousGame = createInitialGame();
-        for (int moveIndex = 0; moveIndex < step - 1; moveIndex++) {
-            applyStep(previousGame, moveIndex);
-        }
-        game = previousGame;
-        step--;
-        return true;
-    }
-
-    private AbstractCheckersGame createInitialGame() {
         if (!(descriptor.gameFactory().get() instanceof AbstractCheckersGame checkers)
-                || !Objects.equals(archive.summary().boardRows(), checkers.getBoard().rows())
-                || !Objects.equals(archive.summary().boardCols(), checkers.getBoard().cols())) {
+                || !Objects.equals(summary.boardRows(), checkers.getBoard().rows())
+                || !Objects.equals(summary.boardCols(), checkers.getBoard().cols())) {
             throw new IllegalArgumentException("Початкова дошка не відповідає збереженій партії шашок.");
         }
         return checkers;
     }
 
-    private void applyStep(AbstractCheckersGame target, int moveIndex) {
-        ArchivedMove recorded = archive.moves().get(moveIndex);
-        int stepNumber = moveIndex + 1;
-        if (recorded.stepNumber() != stepNumber || recorded.player() != target.getCurrTurn()
-                || !GameHistoryRepository.CHECKERS_MOVE_TYPE.equals(recorded.moveType())) {
+    @Override
+    protected void applyMove(AbstractCheckersGame target, ArchivedMove recorded) {
+        int stepNumber = recorded.stepNumber();
+        if (!GameHistoryRepository.CHECKERS_MOVE_TYPE.equals(recorded.moveType())) {
             throw invalidStep(stepNumber);
         }
         var coordinates = MOVE_PAYLOAD.matcher(recorded.payload());
@@ -99,9 +55,5 @@ public class CheckersReplay {
         if (!target.makeMove(move)) {
             throw invalidStep(stepNumber);
         }
-    }
-
-    private IllegalArgumentException invalidStep(int stepNumber) {
-        return new IllegalArgumentException("Не вдалося відтворити крок " + stepNumber + ".");
     }
 }

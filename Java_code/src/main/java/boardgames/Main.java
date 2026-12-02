@@ -4,8 +4,6 @@ import boardgames.ai.BotStrategy;
 import boardgames.core.Game;
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
-import boardgames.games.checkers.AbstractCheckersGame;
-import boardgames.games.checkers.CheckersConsoleParser;
 import boardgames.session.*;
 import boardgames.storage.GameDatabase;
 import boardgames.storage.GameHistoryRepository;
@@ -165,11 +163,12 @@ public class Main {
 
             Optional<M> moveOpt = parser.parse(scanner);
             if (moveOpt.isEmpty()) {
-                if (game instanceof AbstractCheckersGame
-                        && parser instanceof CheckersConsoleParser checkersParser
-                        && checkersParser.isExitRequested()) {
+                if (session.isFinished()) {
+                    break;
+                }
+                if (parser.isExitRequested()) {
                     System.out.println("Партію перервано.");
-                    saveCheckersGame(descriptor.id(), session, startedAt, Instant.now(), Status.INTERRUPTED);
+                    saveGame(descriptor.id(), session, startedAt, Instant.now(), Status.INTERRUPTED);
                 } else {
                     System.out.println("Партію завершено або некоректний ввід.\n");
                 }
@@ -189,12 +188,10 @@ public class Main {
         } else {
             System.out.println("Переміг: " + session.getPlayer(result.winner().orElseThrow()).name());
         }
-        if (game instanceof AbstractCheckersGame) {
-            saveCheckersGame(descriptor.id(), session, startedAt, Instant.now(), Status.COMPLETED);
-        }
+        saveGame(descriptor.id(), session, startedAt, Instant.now(), Status.COMPLETED);
     }
 
-    private static void saveCheckersGame(
+    private static void saveGame(
             String gameType, GameSession<?> session, Instant startedAt, Instant finishedAt, Status status
     ) {
         Path file = historyFile();
@@ -203,7 +200,7 @@ public class Main {
             GameDatabase database = new GameDatabase(file);
             database.initialize();
             var repository = new GameHistoryRepository(database);
-            var id = repository.saveCheckersGame(gameType, session, startedAt, finishedAt, status);
+            var id = repository.saveGame(gameType, session, startedAt, finishedAt, status);
             System.out.println("Партію збережено. ID " + id);
         } catch (IOException | SQLException exception) {
             System.out.println("Не вдалося зберегти партію. " + exception.getMessage());

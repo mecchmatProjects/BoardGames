@@ -18,6 +18,7 @@ import java.util.Optional;
 import java.util.Set;
 
 public class GoGame implements Game<Move> {
+    public static final int RULES_VERSION = 1;
     static final int BOARD_SIZE = 9;
     private static final double WHITE_KOMI = 7.5;
 

@@ -22,6 +22,7 @@ import java.util.Set;
  * використовується квадратне {@link FixedBoard}.
  */
 public class TicTacToeGame implements Game<Move.Place> {
+    public static final int RULES_VERSION = 1;
 
     private static final int MIN_SIZE = 3;
     private static final int INFINITE = GameMode.INFINITE.getSize();

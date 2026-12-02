@@ -15,6 +15,7 @@ import java.util.List;
  * Реалізація гри Гомоку (спрощене Рендзю / 5 в ряд) на квадратній дошці (за замовчуванням 15x15).
  */
 public class RenjuGame implements Game<Move.Place> {
+    public static final int RULES_VERSION = 1;
     public static final int DEFAULT_SIZE = 15;
     public static final int WIN_STREAK = 5;
 

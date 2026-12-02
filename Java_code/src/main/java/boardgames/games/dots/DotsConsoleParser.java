@@ -12,9 +12,16 @@ import java.util.Scanner;
  * Читає по одному рядку на хід ("row col"), "finish" для завершення за рахунком або "-1" для виходу.
  */
 public class DotsConsoleParser implements MoveParser<Move.Place> {
+    private boolean exitRequested;
+
+    @Override
+    public boolean isExitRequested() {
+        return exitRequested;
+    }
 
     @Override
     public Optional<Move.Place> parse(Scanner scanner) {
+        exitRequested = false;
         if (scanner == null) {
             return Optional.empty();
         }
@@ -27,6 +34,7 @@ public class DotsConsoleParser implements MoveParser<Move.Place> {
 
             String line = scanner.nextLine().trim();
             if (line.equals("-1")) {
+                exitRequested = true;
                 return Optional.empty();
             }
             if (line.equalsIgnoreCase("finish")) {

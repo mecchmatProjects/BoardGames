@@ -20,6 +20,7 @@ import java.util.Queue;
  * Реалізація гри "Точки" (захоплення вузлів у полон шляхом оточення).
  */
 public class DotsGame implements Game<Move.Place> {
+    public static final int RULES_VERSION = 1;
     public static final int DEFAULT_SIZE = 15;
     public static final Move.Place FINISH_MOVE = new Move.Place(new Coordinate(-1, -1));
 

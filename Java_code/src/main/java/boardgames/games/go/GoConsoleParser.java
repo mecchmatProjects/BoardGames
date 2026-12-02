@@ -9,6 +9,7 @@ import java.util.Scanner;
 
 public class GoConsoleParser implements MoveParser<Move> {
     private final PrintStream out;
+    private boolean exitRequested;
 
     public GoConsoleParser() {
         this(System.out);
@@ -19,7 +20,13 @@ public class GoConsoleParser implements MoveParser<Move> {
     }
 
     @Override
+    public boolean isExitRequested() {
+        return exitRequested;
+    }
+
+    @Override
     public Optional<Move> parse(Scanner scanner) {
+        exitRequested = false;
         int maxCoordinate = GoGame.BOARD_SIZE - 1;
         while (true) {
             out.printf("Введіть рядок і стовпець (0–%d), «пас» або -1 для виходу. ", maxCoordinate);
@@ -29,6 +36,7 @@ public class GoConsoleParser implements MoveParser<Move> {
 
             String input = scanner.nextLine().strip();
             if (input.equals("-1")) {
+                exitRequested = true;
                 return Optional.empty();
             }
             if (input.equalsIgnoreCase("пас") || input.equalsIgnoreCase("pass")) {

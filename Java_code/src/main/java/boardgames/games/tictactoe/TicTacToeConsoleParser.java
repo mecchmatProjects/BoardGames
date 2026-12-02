@@ -11,6 +11,7 @@ public class TicTacToeConsoleParser implements MoveParser<Move.Place> {
     private final MoveInputParser parser;
     private final String example;
     private final PrintStream out;
+    private boolean exitRequested;
 
     public TicTacToeConsoleParser(GameMode mode) {
         parser = new MoveInputParser(mode.getSize());
@@ -19,11 +20,18 @@ public class TicTacToeConsoleParser implements MoveParser<Move.Place> {
     }
 
     @Override
+    public boolean isExitRequested() {
+        return exitRequested;
+    }
+
+    @Override
     public Optional<Move.Place> parse(Scanner scanner) {
+        exitRequested = false;
         printPrompt();
         while (scanner.hasNextLine()) {
             String line = scanner.nextLine().trim();
             if (line.equals("-1") || ConsoleCommands.isQuit(line)) {
+                exitRequested = true;
                 return Optional.empty();
             }
             if (line.isEmpty()) {
