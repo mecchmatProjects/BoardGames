@@ -1,10 +1,7 @@
-package tictactoe;
+package boardgames.games.tictactoe;
 
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
-import boardgames.games.tictactoe.GameMode;
-import boardgames.games.tictactoe.TicTacToeGame;
-import boardgames.games.tictactoe.TicTacToeRenderer;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;

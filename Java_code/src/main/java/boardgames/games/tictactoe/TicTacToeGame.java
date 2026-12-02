@@ -70,7 +70,7 @@ public class TicTacToeGame implements Game<Move.Place> {
     @Override
     public String getRules() {
         String field = isInfinite() ? "нескінченне поле" : "поле " + size + "x" + size;
-        return "Гравці по черзі ставлять свої знаки на " + field + ". "
+        return "Гравці по черзі ставлять свої знаки на " + field + " (перший — X, другий — O). "
                 + "Перемагає той, хто першим вибудує лінію з " + winLength + " своїх знаків "
                 + "по горизонталі, вертикалі або діагоналі."
                 + (isInfinite()
@@ -89,8 +89,14 @@ public class TicTacToeGame implements Game<Move.Place> {
     }
 
     @Override
+    public boolean isValidMove(Move.Place move) {
+        return !result.isFinished() && move != null && move.getTo() != null
+                && board.isEmpty(move.getTo());
+    }
+
+    @Override
     public boolean makeMove(Move.Place move) {
-        if (move == null || result.isFinished() || !board.isEmpty(move.getTo())) {
+        if (!isValidMove(move)) {
             return false;
         }
         board.set(move.getTo(), currentTurn);

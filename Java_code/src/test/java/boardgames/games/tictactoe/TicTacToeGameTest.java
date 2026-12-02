@@ -1,10 +1,8 @@
-package tictactoe;
+package boardgames.games.tictactoe;
 
 import boardgames.core.Coordinate;
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
-import boardgames.games.tictactoe.GameMode;
-import boardgames.games.tictactoe.TicTacToeGame;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -200,6 +198,7 @@ class TicTacToeGameTest {
     @Test
     void rejectsNullMove() {
         assertFalse(new TicTacToeGame().makeMove(null));
+        assertFalse(new TicTacToeGame().makeMove(new Move.Place(null)));
     }
 
     // ---------- getLegalMoves ----------
@@ -225,6 +224,15 @@ class TicTacToeGameTest {
     void infiniteLegalMovesStartAtOrigin() {
         TicTacToeGame game = new TicTacToeGame(GameMode.INFINITE);
         assertEquals(List.of(new Move.Place(0, 0)), game.getLegalMoves());
+    }
+
+    @Test
+    void infiniteModeAllowsMovesOutsideTheSuggestedCells() {
+        TicTacToeGame game = new TicTacToeGame(GameMode.INFINITE);
+        Move.Place move = new Move.Place(-10, 15);
+        assertTrue(game.isValidMove(move));
+        assertTrue(game.makeMove(move));
+        assertFalse(game.isValidMove(move));
     }
 
     @Test

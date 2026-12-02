@@ -1,8 +1,5 @@
-package tictactoe;
+package boardgames.games.tictactoe;
 
-import boardgames.games.tictactoe.TicTacToeConsoleSession;
-import boardgames.games.tictactoe.TicTacToeGame;
-import boardgames.games.tictactoe.GameMode;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;

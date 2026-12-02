@@ -3,6 +3,7 @@ package boardgames.games.tictactoe;
 import boardgames.core.GameResult;
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
+import boardgames.session.GameSession;
 
 import java.io.PrintStream;
 import java.util.Scanner;
@@ -13,6 +14,7 @@ import java.util.Scanner;
 public class TicTacToeConsoleSession {
 
     private final TicTacToeGame game;
+    private final GameSession<Move.Place> session;
     private final TicTacToeRenderer renderer;
     private final MoveInputParser parser;
     private final Scanner scanner;
@@ -20,6 +22,7 @@ public class TicTacToeConsoleSession {
 
     public TicTacToeConsoleSession(TicTacToeGame game, Scanner scanner, PrintStream out) {
         this.game = game;
+        this.session = new GameSession<>(game);
         this.renderer = new TicTacToeRenderer(out);
         this.parser = new MoveInputParser(game);
         this.scanner = scanner;
@@ -32,7 +35,7 @@ public class TicTacToeConsoleSession {
      */
     public boolean run() {
         printWelcome();
-        while (!game.getResult().isFinished()) {
+        while (!session.isFinished()) {
             out.println();
             renderer.render(game);
             if (!playTurn()) {
@@ -42,7 +45,7 @@ public class TicTacToeConsoleSession {
         }
         out.println();
         renderer.render(game);
-        printResult(game.getResult());
+        printResult(session.getResult());
         return true;
     }
 
@@ -59,7 +62,7 @@ public class TicTacToeConsoleSession {
      * @return {@code false}, якщо користувач вирішив вийти або ввід закінчився
      */
     private boolean playTurn() {
-        PlayerRole player = game.getCurrTurn();
+        PlayerRole player = session.getCurrentTurn();
         while (true) {
             out.printf("%s (%c), ваш хід: ", player.getDefaultName(), TicTacToeRenderer.symbolOf(player));
             if (!scanner.hasNextLine()) {
@@ -78,7 +81,7 @@ public class TicTacToeConsoleSession {
     private boolean tryMakeMove(String line) {
         try {
             Move.Place move = parser.parse(line);
-            if (game.makeMove(move)) {
+            if (session.executeMove(move)) {
                 return true;
             }
             out.println("Помилка: ця клітинка вже зайнята.");

@@ -1,9 +1,6 @@
-package tictactoe;
+package boardgames.games.tictactoe;
 
 import boardgames.core.Move;
-import boardgames.games.tictactoe.GameMode;
-import boardgames.games.tictactoe.MoveInputParser;
-import boardgames.games.tictactoe.TicTacToeGame;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

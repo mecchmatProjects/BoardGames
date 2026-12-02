@@ -15,18 +15,21 @@ public class MoveInputParser {
     /** Максимальний модуль координати на нескінченному полі (захист від надвеликого виводу та переповнення). */
     public static final int INFINITE_LIMIT = 50;
 
-    private final boolean infinite;
     private final int boardSize;
 
     public MoveInputParser(TicTacToeGame game) {
-        this.infinite = game.isInfinite();
-        this.boardSize = game.getSize();
+        this(game.getSize());
+    }
+
+    MoveInputParser(int boardSize) {
+        this.boardSize = boardSize;
     }
 
     /**
      * @throws IllegalArgumentException з повідомленням, придатним для показу користувачеві
      */
     public Move.Place parse(String input) {
+        boolean infinite = boardSize == GameMode.INFINITE.getSize();
         String example = infinite ? "2 -3" : "2 3";
         if (input == null || input.isBlank()) {
             throw new IllegalArgumentException("Порожній ввід. Приклад: " + example);

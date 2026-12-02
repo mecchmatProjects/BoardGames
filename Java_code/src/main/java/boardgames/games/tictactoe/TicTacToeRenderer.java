@@ -4,6 +4,7 @@ import boardgames.core.Coordinate;
 import boardgames.core.Game;
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
+import boardgames.session.BoardRenderer;
 
 import java.io.PrintStream;
 import java.util.ArrayList;
@@ -13,15 +14,18 @@ import java.util.Objects;
 
 /**
  * Текстове представлення поля та знаків гравців.
- * {@code implements BoardRenderer<Move.Place>} та {@code @Override} до {@link #render(Game)}.
  */
-public class TicTacToeRenderer {
+public class TicTacToeRenderer implements BoardRenderer<Move.Place> {
 
     private static final char EMPTY_CELL = ' ';
     private static final char INFINITE_EMPTY_CELL = '.';
     private static final int INFINITE_MARGIN = 2;
 
     private final PrintStream out;
+
+    public TicTacToeRenderer() {
+        this(System.out);
+    }
 
     public TicTacToeRenderer(PrintStream out) {
         this.out = Objects.requireNonNull(out);
@@ -34,7 +38,7 @@ public class TicTacToeRenderer {
         };
     }
 
-    /** Виводить поле у потік, переданий у конструкторі (сигнатура відповідає очікуваному BoardRenderer). */
+    @Override
     public void render(Game<Move.Place> game) {
         if (!(game instanceof TicTacToeGame ticTacToe)) {
             throw new IllegalArgumentException("Очікувалась гра TicTacToeGame, отримано: "
