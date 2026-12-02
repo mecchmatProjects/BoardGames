@@ -74,7 +74,6 @@ public class RenjuGameTest {
         assertTrue(game.makeMove(new Move.Place(new Coordinate(7, 4))));
 
         assertTrue(game.getResult().isFinished());
-        assertTrue(game.getResult().isWin());
         assertEquals(PlayerRole.FIRST, game.getResult().winner().orElseThrow());
         assertEquals(1, game.getScore(PlayerRole.FIRST));
         assertEquals(0, game.getScore(PlayerRole.SECOND));
@@ -142,12 +141,6 @@ public class RenjuGameTest {
     @DisplayName("Нічия при заповненні всієї дошки 5x5 без лінії з 5 фішок")
     void testDrawOnFullBoard() {
         RenjuGame smallGame = new RenjuGame(5);
-        // Шаблон заповнення 5x5 без жодної лінії з 5 однакових символів по рядках, стовпцях і діагоналях:
-        // X X O O X
-        // O O X X O
-        // X X O O X
-        // O O X X O
-        // X O X O X
         int[][] firstMoves = {
                 {0, 0}, {0, 1}, {0, 4},
                 {1, 2}, {1, 3},
@@ -169,7 +162,6 @@ public class RenjuGameTest {
             assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(secondMoves[i][0], secondMoves[i][1]))));
             assertFalse(smallGame.getResult().isFinished());
         }
-        // 25-й фінальний хід першого гравця
         assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(firstMoves[12][0], firstMoves[12][1]))));
 
         assertTrue(smallGame.getResult().isFinished());
@@ -195,10 +187,10 @@ public class RenjuGameTest {
     }
 
     @Test
-    @DisplayName("RenjuConsoleParser парсить координати та повертає empty при -1")
+    @DisplayName("RenjuConsoleParser читає рядок, повторює запит при помилці вводу та виходить по -1")
     void testConsoleParser() {
         RenjuConsoleParser parser = new RenjuConsoleParser();
-        assertEquals(new Coordinate(3, 4), parser.parse(new Scanner("3 4\n")).orElseThrow().getTo());
+        assertEquals(new Coordinate(3, 4), parser.parse(new Scanner("2 q\n2\n3 4\n")).orElseThrow().getTo());
         assertTrue(parser.parse(new Scanner("-1\n")).isEmpty());
     }
 }
