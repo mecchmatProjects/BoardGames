@@ -1,6 +1,7 @@
 package boardgames.session;
 
 import boardgames.ai.CheckersBot;
+import boardgames.ai.LineGameBot;
 import boardgames.games.checkers.*;
 import boardgames.games.dots.*;
 import boardgames.games.go.*;
@@ -59,7 +60,9 @@ public final class GameCatalog {
                     "Перемагає той, хто першим збере " + mode.getWinLength() + " своїх знаків у ряд.",
                     () -> new TicTacToeGame(mode),
                     TicTacToeRenderer::new,
-                    () -> new TicTacToeConsoleParser(mode)
+                    () -> new TicTacToeConsoleParser(mode),
+                    Optional.of(() -> new LineGameBot<>(TicTacToeGame.class, TicTacToeGame::getCellOwner,
+                            TicTacToeGame::getWinLength, TicTacToeGame::getSize))
             ));
         }
     }
