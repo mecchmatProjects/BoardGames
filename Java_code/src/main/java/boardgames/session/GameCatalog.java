@@ -1,7 +1,16 @@
 package boardgames.session;
 
+import boardgames.ai.CheckersBot;
 import boardgames.games.checkers.*;
 import boardgames.games.dots.*;
+import boardgames.games.go.*;
+import boardgames.games.tictactoe.GameMode;
+import boardgames.games.tictactoe.TicTacToeConsoleParser;
+import boardgames.games.tictactoe.TicTacToeGame;
+import boardgames.games.tictactoe.TicTacToeRenderer;
+
+import java.util.Locale;
+import java.util.Optional;
 
 public final class GameCatalog {
     private GameCatalog() {}
@@ -10,8 +19,9 @@ public final class GameCatalog {
         GameRegistry registry = new GameRegistry();
         registerCheckers(registry);
         registerDots(registry);
+        registerGo(registry);
+        registerTicTacToe(registry);
         // Інші учасники команди можуть додати виклик свого методу:
-        // registerTicTacToe(registry);
         // registerRenju(registry);
         return registry;
     }
@@ -27,6 +37,33 @@ public final class GameCatalog {
         ));
     }
 
+    public static void registerTicTacToe(GameRegistry registry) {
+        for (GameMode mode : GameMode.values()) {
+            String field = mode.isInfinite()
+                    ? "нескінченне поле"
+                    : mode.getSize() + "x" + mode.getSize();
+            registry.register(new GameDescriptor<>(
+                    "tictactoe-" + mode.name().toLowerCase(Locale.ROOT),
+                    "Хрестики-нулики (" + field + ")",
+                    "Перемагає той, хто першим збере " + mode.getWinLength() + " своїх знаків у ряд.",
+                    () -> new TicTacToeGame(mode),
+                    TicTacToeRenderer::new,
+                    () -> new TicTacToeConsoleParser(mode)
+            ));
+        }
+    }
+
+    public static void registerGo(GameRegistry registry) {
+        registry.register(new GameDescriptor<>(
+                "go",
+                "Го (9x9)",
+                "Дошка 9x9. Оточуйте камені та вільну територію, комі 7,5 очка для білих, завершення після двох пасів.",
+                GoGame::new,
+                GoConsoleRenderer::new,
+                GoConsoleParser::new
+        ));
+    }
+
     public static void registerCheckers(GameRegistry registry) {
         registry.register(new GameDescriptor<>(
                 "checkers-classic",
@@ -34,7 +71,8 @@ public final class GameCatalog {
                 "Дошка 8x8. Прості шашки б'ють як вперед, так і назад. Обов'язкове взяття.",
                 ClassicCheckersGame::new,
                 CheckersConsoleRenderer::new,
-                CheckersConsoleParser::new
+                CheckersConsoleParser::new,
+                Optional.of(CheckersBot::new)
         ));
 
         registry.register(new GameDescriptor<>(
@@ -43,7 +81,8 @@ public final class GameCatalog {
                 "Дошка 8x8. Прості шашки ходять і б'ють тільки вперед.",
                 EnglishCheckersGame::new,
                 CheckersConsoleRenderer::new,
-                CheckersConsoleParser::new
+                CheckersConsoleParser::new,
+                Optional.of(CheckersBot::new)
         ));
 
         registry.register(new GameDescriptor<>(
@@ -52,7 +91,8 @@ public final class GameCatalog {
                 "Дошка 10x10, по 20 шашок у кожного гравця. Бій назад дозволено.",
                 InternationalCheckersGame::new,
                 CheckersConsoleRenderer::new,
-                CheckersConsoleParser::new
+                CheckersConsoleParser::new,
+                Optional.of(CheckersBot::new)
         ));
     }
 }
