@@ -34,7 +34,8 @@ public final class GameCatalog {
                 "Дошка 15x15. Оточуйте точки суперника замкненим контуром, щоб захопити їх у полон.",
                 DotsGame::new,
                 DotsConsoleRenderer::new,
-                DotsConsoleParser::new
+                DotsConsoleParser::new,
+                Optional.of(DotsBot::new)
         ));
     }
 
