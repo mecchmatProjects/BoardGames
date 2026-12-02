@@ -133,8 +133,14 @@ class MainArchiveTest {
 
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-        Process process = new ProcessBuilder(java, "-Dfile.encoding=UTF-8",
-                "-Dboardgames.history.path=" + databaseFile(), "-cp", classpath, "boardgames.Main")
+        Process process = new ProcessBuilder(
+                java,
+                "-Dfile.encoding=UTF-8",
+                "-Dstdout.encoding=UTF-8",
+                "-Dstdin.encoding=UTF-8",
+                "-Dboardgames.history.path=" + databaseFile(),
+                "-cp", classpath,
+                "boardgames.Main")
                 .redirectInput(inputFile.toFile())
                 .redirectErrorStream(true)
                 .redirectOutput(outputFile.toFile())
