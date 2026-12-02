@@ -4,8 +4,18 @@ import boardgames.ai.BotStrategy;
 import boardgames.core.Game;
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
+import boardgames.games.checkers.AbstractCheckersGame;
+import boardgames.games.checkers.CheckersConsoleParser;
 import boardgames.session.*;
+import boardgames.storage.GameDatabase;
+import boardgames.storage.GameHistoryRepository;
+import boardgames.storage.GameHistoryRepository.Status;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Scanner;
 
@@ -26,6 +36,8 @@ public class Main {
                 System.out.printf("[%d] %s%n", i + 1, desc.title());
                 System.out.printf("    Правила: %s%n", desc.description());
             }
+            int archiveChoice = games.size() + 1;
+            System.out.printf("[%d] Архів партій%n", archiveChoice);
             System.out.println("[b] Грати проти бота");
             System.out.println("[0] Вихід");
             System.out.print("\nВаш вибір: ");
@@ -41,14 +53,34 @@ public class Main {
                 System.out.println("Дякуємо за гру!");
                 break;
             }
+            if (choice == archiveChoice) {
+                openArchive(registry, scanner);
+                continue;
+            }
 
             if (choice < 1 || choice > games.size()) {
                 System.out.println("Невірний номер, спробуйте ще раз.\n");
                 continue;
             }
 
+            scanner.skip("(?:\\h*\\R)?");
             GameDescriptor<?> selected = games.get(choice - 1);
             launchDescriptor(selected, scanner);
+        }
+    }
+
+    private static void openArchive(GameRegistry registry, Scanner scanner) {
+        Path file = historyFile();
+        if (Files.notExists(file)) {
+            System.out.println("Архів партій порожній.");
+            return;
+        }
+        try {
+            GameDatabase database = new GameDatabase(file);
+            database.initialize();
+            new GameArchiveConsole(new GameHistoryRepository(database), registry).run(scanner);
+        } catch (SQLException exception) {
+            System.out.println("Не вдалося відкрити архів. " + exception.getMessage());
         }
     }
 
@@ -98,6 +130,7 @@ public class Main {
     private static <M extends Move> void runGame(
             GameDescriptor<M> descriptor, Scanner scanner, Optional<BotStrategy<M>> bot
     ) {
+        Instant startedAt = Instant.now();
         Game<M> game = descriptor.gameFactory().get();
         BoardRenderer<M> renderer = descriptor.rendererFactory().get();
         MoveParser<M> parser = descriptor.parserFactory().get();
@@ -132,7 +165,14 @@ public class Main {
 
             Optional<M> moveOpt = parser.parse(scanner);
             if (moveOpt.isEmpty()) {
-                System.out.println("Партію завершено або некоректний ввід.\n");
+                if (game instanceof AbstractCheckersGame
+                        && parser instanceof CheckersConsoleParser checkersParser
+                        && checkersParser.isExitRequested()) {
+                    System.out.println("Партію перервано.");
+                    saveCheckersGame(descriptor.id(), session, startedAt, Instant.now(), Status.INTERRUPTED);
+                } else {
+                    System.out.println("Партію завершено або некоректний ввід.\n");
+                }
                 return;
             }
 
@@ -149,5 +189,30 @@ public class Main {
         } else {
             System.out.println("Переміг: " + session.getPlayer(result.winner().orElseThrow()).name());
         }
+        if (game instanceof AbstractCheckersGame) {
+            saveCheckersGame(descriptor.id(), session, startedAt, Instant.now(), Status.COMPLETED);
+        }
+    }
+
+    private static void saveCheckersGame(
+            String gameType, GameSession<?> session, Instant startedAt, Instant finishedAt, Status status
+    ) {
+        Path file = historyFile();
+        try {
+            Files.createDirectories(file.getParent());
+            GameDatabase database = new GameDatabase(file);
+            database.initialize();
+            var repository = new GameHistoryRepository(database);
+            var id = repository.saveCheckersGame(gameType, session, startedAt, finishedAt, status);
+            System.out.println("Партію збережено. ID " + id);
+        } catch (IOException | SQLException exception) {
+            System.out.println("Не вдалося зберегти партію. " + exception.getMessage());
+        }
+    }
+
+    private static Path historyFile() {
+        Path defaultFile = Path.of(System.getProperty("user.home"), ".boardgames", "games.sqlite");
+        return Path.of(System.getProperty("boardgames.history.path", defaultFile.toString()))
+                .toAbsolutePath().normalize();
     }
 }

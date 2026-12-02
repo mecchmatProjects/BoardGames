@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 public abstract class AbstractCheckersGame implements Game<CheckersMove> {
+    public static final int RULES_VERSION = 1;
 
     protected final int size;
     protected final FixedBoard<CheckerPiece> board;

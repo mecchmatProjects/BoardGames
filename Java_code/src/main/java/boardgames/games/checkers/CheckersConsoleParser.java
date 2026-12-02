@@ -7,14 +7,22 @@ import java.util.Optional;
 import java.util.Scanner;
 
 public class CheckersConsoleParser implements MoveParser<CheckersMove> {
+    private boolean exitRequested;
+
+    public boolean isExitRequested() {
+        return exitRequested;
+    }
+
     @Override
     public Optional<CheckersMove> parse(Scanner scanner) {
+        exitRequested = false;
         System.out.print("Введіть координати [fromRow fromCol toRow toCol] (або -1 для виходу): ");
         if (!scanner.hasNextInt()) {
             return Optional.empty();
         }
         int fromR = scanner.nextInt();
         if (fromR == -1) {
+            exitRequested = true;
             return Optional.empty();
         }
         if (!scanner.hasNextInt()) return Optional.empty();
