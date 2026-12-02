@@ -4,6 +4,7 @@ import boardgames.ai.CheckersBot;
 import boardgames.games.checkers.*;
 import boardgames.games.dots.*;
 import boardgames.games.go.*;
+import boardgames.games.renju.*;
 import boardgames.games.tictactoe.GameMode;
 import boardgames.games.tictactoe.TicTacToeConsoleParser;
 import boardgames.games.tictactoe.TicTacToeGame;
@@ -20,9 +21,8 @@ public final class GameCatalog {
         registerCheckers(registry);
         registerDots(registry);
         registerGo(registry);
+        registerRenju(registry);
         registerTicTacToe(registry);
-        // Інші учасники команди можуть додати виклик свого методу:
-        // registerRenju(registry);
         return registry;
     }
 
@@ -34,6 +34,17 @@ public final class GameCatalog {
                 DotsGame::new,
                 DotsConsoleRenderer::new,
                 DotsConsoleParser::new
+        ));
+    }
+
+    public static void registerRenju(GameRegistry registry) {
+        registry.register(new GameDescriptor<>(
+                "renju",
+                "Рендзю (Гомоку 5 в ряд)",
+                "Дошка 15x15. Перемагає той, хто першим збудує лінію з 5 фішок по горизонталі, вертикалі або діагоналі.",
+                RenjuGame::new,
+                RenjuConsoleRenderer::new,
+                RenjuConsoleParser::new
         ));
     }
 
