@@ -73,13 +73,6 @@ public class DotsGameTest {
     @Test
     @DisplayName("Оточення області з порожніми клітинками: бали лише за точки суперника, порожні не фарбуються")
     void testSurroundedAreaWithEmptyCellsInside() {
-        /*
-           Контур FIRST навколо двох клітинок (2, 2) [ворожа точка] та (2, 3) [порожня клітинка]:
-           Верх: (1, 2), (1, 3)
-           Низ:  (3, 2), (3, 3)
-           Ліво: (2, 1)
-           Право:(2, 4)
-        */
         game.makeMove(new Move.Place(new Coordinate(1, 2))); // FIRST
         game.makeMove(new Move.Place(new Coordinate(2, 2))); // SECOND (жертва)
 
@@ -97,19 +90,14 @@ public class DotsGameTest {
 
         game.makeMove(new Move.Place(new Coordinate(2, 4))); // FIRST замикає область
 
-        assertEquals(1, game.getScore(PlayerRole.FIRST), "Бал нараховується лише за 1 точку суперника");
+        assertEquals(1, game.getScore(PlayerRole.FIRST));
         assertEquals(PlayerRole.FIRST, game.getBoard().get(new Coordinate(2, 2)).orElseThrow());
-        assertTrue(game.getBoard().get(new Coordinate(2, 3)).isEmpty(),
-                "Порожня клітинка всередині контуру має залишатися порожньою");
+        assertTrue(game.getBoard().get(new Coordinate(2, 3)).isEmpty());
     }
 
     @Test
     @DisplayName("Захоплення групи з кількох зв'язних точок суперника")
     void testCaptureConnectedGroupOfEnemyDots() {
-        /*
-           Дві зв'язні точки SECOND на (2, 2) та (2, 3), оточені FIRST:
-           (1, 2), (1, 3), (3, 2), (3, 3), (2, 1), (2, 4)
-        */
         game.makeMove(new Move.Place(new Coordinate(1, 2))); // FIRST
         game.makeMove(new Move.Place(new Coordinate(2, 2))); // SECOND 1
 
@@ -135,7 +123,6 @@ public class DotsGameTest {
     @Test
     @DisplayName("Самозахват: гравець ставить точку в уже замкнений контур суперника")
     void testSelfCaptureInsideEnemyLoop() {
-        // FIRST будує контур навколо порожньої клітинки (2, 2)
         game.makeMove(new Move.Place(new Coordinate(1, 2))); // FIRST
         game.makeMove(new Move.Place(new Coordinate(9, 0))); // SECOND
 
@@ -145,9 +132,8 @@ public class DotsGameTest {
         game.makeMove(new Move.Place(new Coordinate(2, 1))); // FIRST
         game.makeMove(new Move.Place(new Coordinate(9, 2))); // SECOND
 
-        game.makeMove(new Move.Place(new Coordinate(2, 3))); // FIRST (контур готовий)
+        game.makeMove(new Move.Place(new Coordinate(2, 3))); // FIRST
 
-        // SECOND ставить точку прямо всередину готового контуру (2, 2)
         assertTrue(game.makeMove(new Move.Place(new Coordinate(2, 2))));
 
         assertEquals(1, game.getScore(PlayerRole.FIRST));
@@ -170,15 +156,29 @@ public class DotsGameTest {
     }
 
     @Test
+    @DisplayName("Дострокове завершення гри за поточним рахунком через finishGame()")
+    void testEarlyFinishGameByScore() {
+        game.makeMove(new Move.Place(new Coordinate(1, 2))); // FIRST
+        game.makeMove(new Move.Place(new Coordinate(2, 2))); // SECOND
+        game.makeMove(new Move.Place(new Coordinate(3, 2))); // FIRST
+        game.makeMove(new Move.Place(new Coordinate(8, 8))); // SECOND
+        game.makeMove(new Move.Place(new Coordinate(2, 1))); // FIRST
+        game.makeMove(new Move.Place(new Coordinate(8, 9))); // SECOND
+        game.makeMove(new Move.Place(new Coordinate(2, 3))); // FIRST -> рахунок 1:0
+
+        game.finishGame();
+
+        assertTrue(game.getResult().isFinished());
+        assertEquals(PlayerRole.FIRST, game.getResult().winner().orElseThrow());
+        assertFalse(game.makeMove(new Move.Place(new Coordinate(5, 5))));
+    }
+
+    @Test
     @DisplayName("Завершення гри на дошці 3x3 та заборона ходів після завершення")
     void testGameFinishOnFullBoardAndRejectMovesAfterFinish() {
         DotsGame smallGame = new DotsGame(3);
-        /*
-           Заповнюємо всі 9 клітинок 3x3 так, щоб FIRST захопив центр (1, 1):
-           (0,1), (1,0), (1,2), (2,1) — FIRST, (1,1) — SECOND
-        */
         assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(0, 1)))); // FIRST
-        assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(1, 1)))); // SECOND (центр)
+        assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(1, 1)))); // SECOND
         assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(1, 0)))); // FIRST
         assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(0, 0)))); // SECOND
         assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(1, 2)))); // FIRST
@@ -188,7 +188,6 @@ public class DotsGameTest {
         assertTrue(smallGame.makeMove(new Move.Place(new Coordinate(2, 2)))); // FIRST (9-й хід)
 
         assertTrue(smallGame.getResult().isFinished());
-        assertTrue(smallGame.getResult().isWin());
         assertEquals(PlayerRole.FIRST, smallGame.getResult().winner().orElseThrow());
         assertTrue(smallGame.getLegalMoves().isEmpty());
         assertFalse(smallGame.makeMove(new Move.Place(new Coordinate(1, 1))));
@@ -208,7 +207,7 @@ public class DotsGameTest {
         assertTrue(output.contains("+"));
 
         DotsConsoleParser parser = new DotsConsoleParser();
-        assertEquals(new Coordinate(2, 5), parser.parse(new Scanner("2 5\n")).orElseThrow().getTo());
+        assertEquals(new Coordinate(2, 5), parser.parse(new Scanner("2 q\n2\n2 5\n")).orElseThrow().getTo());
         assertTrue(parser.parse(new Scanner("-1\n")).isEmpty());
     }
 }
