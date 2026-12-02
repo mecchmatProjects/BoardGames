@@ -2,6 +2,7 @@ package boardgames.session;
 
 import boardgames.ai.CheckersBot;
 import boardgames.games.checkers.*;
+import boardgames.games.dots.*;
 import boardgames.games.go.*;
 import boardgames.games.renju.*;
 import boardgames.games.tictactoe.GameMode;
@@ -18,12 +19,22 @@ public final class GameCatalog {
     public static GameRegistry createDefaultRegistry() {
         GameRegistry registry = new GameRegistry();
         registerCheckers(registry);
+        registerDots(registry);
         registerGo(registry);
         registerRenju(registry);
         registerTicTacToe(registry);
-        // Інші учасники команди можуть додати виклик свого методу:
-        // registerDots(registry);
         return registry;
+    }
+
+    public static void registerDots(GameRegistry registry) {
+        registry.register(new GameDescriptor<>(
+                "dots",
+                "Точки (15x15)",
+                "Дошка 15x15. Оточуйте точки суперника замкненим контуром, щоб захопити їх у полон.",
+                DotsGame::new,
+                DotsConsoleRenderer::new,
+                DotsConsoleParser::new
+        ));
     }
 
     public static void registerRenju(GameRegistry registry) {
