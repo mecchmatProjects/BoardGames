@@ -16,7 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public class GameHistoryRepository {
-    private static final int CHECKERS_RULES_VERSION = 1;
+    public static final String CHECKERS_MOVE_TYPE = "CHECKERS_MOVE";
     private static final String SELECT_GAMES = """
             SELECT g.id, g.game_type, g.title, g.rules_version, g.board_rows, g.board_cols,
                    g.settings, g.started_at, g.finished_at, g.status, g.winner_role,
@@ -183,7 +183,7 @@ public class GameHistoryRepository {
             statement.setString(1, id.toString());
             statement.setString(2, gameType);
             statement.setString(3, game.getName());
-            statement.setInt(4, CHECKERS_RULES_VERSION);
+            statement.setInt(4, AbstractCheckersGame.RULES_VERSION);
             statement.setInt(5, game.getBoard().rows());
             statement.setInt(6, game.getBoard().cols());
             statement.setString(7, startedAt.toString());
@@ -212,7 +212,7 @@ public class GameHistoryRepository {
     private void insertMoves(Connection connection, UUID id, GameSession<?> session) throws SQLException {
         try (var statement = connection.prepareStatement("""
                 INSERT INTO game_moves (game_id, step_number, player_role, move_type, payload)
-                VALUES (?, ?, ?, 'CHECKERS_MOVE', ?)
+                VALUES (?, ?, ?, ?, ?)
                 """)) {
             int step = 1;
             for (var played : session.getPlayedMoves()) {
@@ -220,8 +220,9 @@ public class GameHistoryRepository {
                 statement.setString(1, id.toString());
                 statement.setInt(2, step++);
                 statement.setString(3, played.player().name());
+                statement.setString(4, CHECKERS_MOVE_TYPE);
                 // Рушій обчислює взяття за координатами й позицією перед ходом.
-                statement.setString(4, "{\"from\":[%d,%d],\"to\":[%d,%d]}".formatted(
+                statement.setString(5, "{\"from\":[%d,%d],\"to\":[%d,%d]}".formatted(
                         move.from().row(), move.from().col(), move.to().row(), move.to().col()));
                 statement.addBatch();
             }
