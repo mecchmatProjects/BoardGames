@@ -35,6 +35,8 @@ public class Main {
                 System.out.printf("[%d] %s%n", i + 1, desc.title());
                 System.out.printf("    Правила: %s%n", desc.description());
             }
+            int archiveChoice = games.size() + 1;
+            System.out.printf("[%d] Архів партій%n", archiveChoice);
             System.out.println("[0] Вихід");
             System.out.print("\nВаш вибір: ");
 
@@ -44,6 +46,10 @@ public class Main {
                 System.out.println("Дякуємо за гру!");
                 break;
             }
+            if (choice == archiveChoice) {
+                openArchive(registry, scanner);
+                continue;
+            }
 
             if (choice < 1 || choice > games.size()) {
                 System.out.println("Невірний номер, спробуйте ще раз.\n");
@@ -52,6 +58,21 @@ public class Main {
 
             GameDescriptor<?> selected = games.get(choice - 1);
             launchDescriptor(selected, scanner);
+        }
+    }
+
+    private static void openArchive(GameRegistry registry, Scanner scanner) {
+        Path file = historyFile();
+        if (Files.notExists(file)) {
+            System.out.println("Архів партій порожній.");
+            return;
+        }
+        try {
+            GameDatabase database = new GameDatabase(file);
+            database.initialize();
+            new GameArchiveConsole(new GameHistoryRepository(database), registry).run(scanner);
+        } catch (SQLException exception) {
+            System.out.println("Не вдалося відкрити архів. " + exception.getMessage());
         }
     }
 
@@ -112,9 +133,7 @@ public class Main {
     private static void saveCheckersGame(
             String gameType, GameSession<?> session, Instant startedAt, Instant finishedAt, Status status
     ) {
-        Path defaultFile = Path.of(System.getProperty("user.home"), ".boardgames", "games.sqlite");
-        Path file = Path.of(System.getProperty("boardgames.history.path", defaultFile.toString()))
-                .toAbsolutePath().normalize();
+        Path file = historyFile();
         try {
             Files.createDirectories(file.getParent());
             GameDatabase database = new GameDatabase(file);
@@ -125,5 +144,11 @@ public class Main {
         } catch (IOException | SQLException exception) {
             System.out.println("Не вдалося зберегти партію. " + exception.getMessage());
         }
+    }
+
+    private static Path historyFile() {
+        Path defaultFile = Path.of(System.getProperty("user.home"), ".boardgames", "games.sqlite");
+        return Path.of(System.getProperty("boardgames.history.path", defaultFile.toString()))
+                .toAbsolutePath().normalize();
     }
 }
