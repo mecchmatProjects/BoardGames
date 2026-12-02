@@ -13,7 +13,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -118,6 +120,51 @@ class GameHistoryRepositoryTest {
             }
         }
         assertFalse(session.isFinished());
+    }
+
+    @Test
+    void listsCompletedAndInterruptedGamesFromNewestToOldest() throws SQLException {
+        var completedId = repository.saveCompletedCheckersGame(
+                "checkers-classic", finishedSession(), START, END);
+        var interruptedId = repository.saveCheckersGame(
+                "checkers-classic", new GameSession<>(new ClassicCheckersGame()),
+                START, END.plusNanos(1), GameHistoryRepository.Status.INTERRUPTED);
+
+        var reopened = new GameHistoryRepository(new GameDatabase(directory.resolve("games.sqlite")));
+        var games = reopened.listGames();
+        assertEquals(List.of(interruptedId, completedId), games.stream().map(
+                GameHistoryRepository.GameSummary::id).toList());
+        assertEquals(GameHistoryRepository.Status.INTERRUPTED, games.get(0).status());
+        assertTrue(games.get(0).winner().isEmpty());
+        assertEquals(GameHistoryRepository.Status.COMPLETED, games.get(1).status());
+        assertEquals(Optional.of(PlayerRole.FIRST), games.get(1).winner());
+        assertEquals("Оля", games.get(1).firstPlayer().name());
+        assertEquals("Максим", games.get(1).secondPlayer().name());
+        assertEquals(4, games.get(1).firstPlayer().scoreHalfPoints());
+        assertTrue(reopened.loadGame(interruptedId).orElseThrow().moves().isEmpty());
+    }
+
+    @Test
+    void loadsOnlyTheSelectedGamesMovesInStepOrder() throws SQLException {
+        repository.saveCompletedCheckersGame("checkers-classic", finishedSession(), START, END);
+        var session = new GameSession<>(new ClassicCheckersGame());
+        assertTrue(session.executeMove(move(5, 0, 4, 1)));
+        assertTrue(session.executeMove(move(2, 1, 3, 0)));
+        var interruptedId = repository.saveCheckersGame(
+                "checkers-classic", session, START, END, GameHistoryRepository.Status.INTERRUPTED);
+
+        var game = repository.loadGame(interruptedId).orElseThrow();
+        assertEquals(interruptedId, game.summary().id());
+        assertEquals(GameHistoryRepository.Status.INTERRUPTED, game.summary().status());
+        assertEquals(8, game.summary().boardRows());
+        assertEquals(8, game.summary().boardCols());
+        assertEquals(List.of(
+                new GameHistoryRepository.ArchivedMove(
+                        1, PlayerRole.FIRST, "CHECKERS_MOVE", "{\"from\":[5,0],\"to\":[4,1]}"),
+                new GameHistoryRepository.ArchivedMove(
+                        2, PlayerRole.SECOND, "CHECKERS_MOVE", "{\"from\":[2,1],\"to\":[3,0]}")
+        ), game.moves());
+        assertTrue(repository.loadGame(UUID.randomUUID()).isEmpty());
     }
 
     @Test

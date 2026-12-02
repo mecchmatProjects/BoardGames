@@ -6,22 +6,131 @@ import boardgames.games.checkers.CheckersMove;
 import boardgames.session.GameSession;
 
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public class GameHistoryRepository {
     private static final int CHECKERS_RULES_VERSION = 1;
+    private static final String SELECT_GAMES = """
+            SELECT g.id, g.game_type, g.title, g.rules_version, g.board_rows, g.board_cols,
+                   g.settings, g.started_at, g.finished_at, g.status, g.winner_role,
+                   first.name AS first_name, first.score_half_points AS first_score,
+                   second.name AS second_name, second.score_half_points AS second_score
+            FROM games g
+            JOIN game_players first ON first.game_id = g.id AND first.role = 'FIRST'
+            JOIN game_players second ON second.game_id = g.id AND second.role = 'SECOND'
+            """;
 
     public enum Status {
         COMPLETED,
         INTERRUPTED
     }
 
+    public record ArchivedPlayer(String name, int scoreHalfPoints) {}
+
+    public record GameSummary(
+            UUID id, String gameType, String title, int rulesVersion,
+            Integer boardRows, Integer boardCols, String settings,
+            Instant startedAt, Instant finishedAt, Status status, Optional<PlayerRole> winner,
+            ArchivedPlayer firstPlayer, ArchivedPlayer secondPlayer
+    ) {}
+
+    public record ArchivedMove(int stepNumber, PlayerRole player, String moveType, String payload) {}
+
+    public record ArchivedGame(GameSummary summary, List<ArchivedMove> moves) {
+        public ArchivedGame {
+            moves = List.copyOf(moves);
+        }
+    }
+
     private final GameDatabase database;
 
     public GameHistoryRepository(GameDatabase database) {
         this.database = database;
+    }
+
+    public List<GameSummary> listGames() throws SQLException {
+        List<GameSummary> games = new ArrayList<>();
+        try (var connection = database.openConnection();
+             var statement = connection.prepareStatement(SELECT_GAMES);
+             var rows = statement.executeQuery()) {
+            while (rows.next()) {
+                games.add(readSummary(rows));
+            }
+        }
+        games.sort(Comparator.comparing(GameSummary::finishedAt).reversed().thenComparing(GameSummary::id));
+        return List.copyOf(games);
+    }
+
+    public Optional<ArchivedGame> loadGame(UUID id) throws SQLException {
+        try (var connection = database.openConnection()) {
+            connection.setAutoCommit(false);
+            try {
+                GameSummary summary;
+                try (var statement = connection.prepareStatement(SELECT_GAMES + "WHERE g.id = ?")) {
+                    statement.setString(1, id.toString());
+                    try (var rows = statement.executeQuery()) {
+                        summary = rows.next() ? readSummary(rows) : null;
+                    }
+                }
+                Optional<ArchivedGame> game = summary == null
+                        ? Optional.empty()
+                        : Optional.of(new ArchivedGame(summary, readMoves(connection, id)));
+                connection.commit();
+                return game;
+            } catch (SQLException | RuntimeException exception) {
+                rollback(connection, exception);
+                throw exception;
+            }
+        }
+    }
+
+    private GameSummary readSummary(ResultSet row) throws SQLException {
+        String winner = row.getString("winner_role");
+        return new GameSummary(
+                UUID.fromString(row.getString("id")),
+                row.getString("game_type"),
+                row.getString("title"),
+                row.getInt("rules_version"),
+                nullableInt(row, "board_rows"),
+                nullableInt(row, "board_cols"),
+                row.getString("settings"),
+                Instant.parse(row.getString("started_at")),
+                Instant.parse(row.getString("finished_at")),
+                Status.valueOf(row.getString("status")),
+                Optional.ofNullable(winner).map(PlayerRole::valueOf),
+                new ArchivedPlayer(row.getString("first_name"), row.getInt("first_score")),
+                new ArchivedPlayer(row.getString("second_name"), row.getInt("second_score"))
+        );
+    }
+
+    private Integer nullableInt(ResultSet row, String column) throws SQLException {
+        int value = row.getInt(column);
+        return row.wasNull() ? null : value;
+    }
+
+    private List<ArchivedMove> readMoves(Connection connection, UUID id) throws SQLException {
+        List<ArchivedMove> moves = new ArrayList<>();
+        try (var statement = connection.prepareStatement("""
+                SELECT step_number, player_role, move_type, payload
+                FROM game_moves WHERE game_id = ? ORDER BY step_number
+                """)) {
+            statement.setString(1, id.toString());
+            try (var rows = statement.executeQuery()) {
+                while (rows.next()) {
+                    moves.add(new ArchivedMove(
+                            rows.getInt("step_number"), PlayerRole.valueOf(rows.getString("player_role")),
+                            rows.getString("move_type"), rows.getString("payload")));
+                }
+            }
+        }
+        return moves;
     }
 
     public UUID saveCompletedCheckersGame(
@@ -47,15 +156,19 @@ public class GameHistoryRepository {
                 insertMoves(connection, id, session);
                 connection.commit();
             } catch (SQLException | RuntimeException exception) {
-                try {
-                    connection.rollback();
-                } catch (SQLException rollbackException) {
-                    exception.addSuppressed(rollbackException);
-                }
+                rollback(connection, exception);
                 throw exception;
             }
         }
         return id;
+    }
+
+    private void rollback(Connection connection, Exception exception) {
+        try {
+            connection.rollback();
+        } catch (SQLException rollbackException) {
+            exception.addSuppressed(rollbackException);
+        }
     }
 
     private void insertGame(
