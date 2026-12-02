@@ -9,6 +9,10 @@ public interface Game<M> {
     PlayerRole getCurrTurn();
     GameResult getResult();
 
+    default boolean isValidMove(M move) {
+        return getLegalMoves().contains(move);
+    }
+
     boolean makeMove(M move);
     List<M> getLegalMoves();
 
