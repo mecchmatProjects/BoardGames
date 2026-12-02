@@ -66,10 +66,30 @@ class CheckersReplayTest {
         assertTrue(replay.getGame().getBoard().get(new Coordinate(5, 6)).isPresent());
     }
 
+    @Test
+    void opensInternationalCheckersWithItsOwnBoardSize() {
+        var archive = new ArchivedGame(summary("checkers-international", 1, 10), List.of());
+        var replay = new CheckersReplay(archive, GameCatalog.createDefaultRegistry());
+        assertEquals(10, replay.getGame().getBoard().rows());
+        assertEquals(10, replay.getGame().getBoard().cols());
+        assertTrue(replay.getGame().getBoard().get(new Coordinate(9, 0)).isPresent());
+    }
+
+    @Test
+    void refusesArchiveWithUnsupportedRulesVersion() {
+        var archive = new ArchivedGame(summary("checkers-english", 2, 8), List.of());
+        assertThrows(IllegalArgumentException.class,
+                () -> new CheckersReplay(archive, GameCatalog.createDefaultRegistry()));
+    }
+
     private CheckersReplay replay(List<ArchivedMove> moves) {
-        var summary = new GameSummary(UUID.randomUUID(), "checkers-english", "Англійські шашки",
-                1, 8, 8, "{}", Instant.EPOCH, Instant.EPOCH, Status.INTERRUPTED, Optional.empty(),
+        return new CheckersReplay(new ArchivedGame(summary("checkers-english", 1, 8), moves),
+                GameCatalog.createDefaultRegistry());
+    }
+
+    private GameSummary summary(String gameType, int rulesVersion, int size) {
+        return new GameSummary(UUID.randomUUID(), gameType, "Шашки",
+                rulesVersion, size, size, "{}", Instant.EPOCH, Instant.EPOCH, Status.INTERRUPTED, Optional.empty(),
                 new ArchivedPlayer("Гравець 1", 0), new ArchivedPlayer("Гравець 2", 0));
-        return new CheckersReplay(new ArchivedGame(summary, moves), GameCatalog.createDefaultRegistry());
     }
 }
