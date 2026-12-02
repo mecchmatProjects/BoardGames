@@ -45,7 +45,10 @@ public final class GameCatalog {
                 "Дошка 15x15. Перемагає той, хто першим збудує лінію з 5 фішок по горизонталі, вертикалі або діагоналі.",
                 RenjuGame::new,
                 RenjuConsoleRenderer::new,
-                RenjuConsoleParser::new
+                RenjuConsoleParser::new,
+                Optional.of(() -> new LineGameBot<>(RenjuGame.class,
+                        (game, point) -> game.getBoard().get(point),
+                        game -> RenjuGame.WIN_STREAK, RenjuGame::getBoardSize))
         ));
     }
 
