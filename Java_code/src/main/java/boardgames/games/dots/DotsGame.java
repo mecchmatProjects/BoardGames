@@ -7,10 +7,13 @@ import boardgames.core.GameResult;
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.Queue;
 
 /**
@@ -18,10 +21,12 @@ import java.util.Queue;
  */
 public class DotsGame implements Game<Move.Place> {
     public static final int DEFAULT_SIZE = 15;
+    public static final Move.Place FINISH_MOVE = new Move.Place(new Coordinate(-1, -1));
 
     private final FixedBoard<PlayerRole> board;
     private final int boardSize;
     private final List<Move.Place> moveHistory;
+    private final Instant deadline;
     private PlayerRole currTurn;
     private GameResult result;
 
@@ -29,16 +34,24 @@ public class DotsGame implements Game<Move.Place> {
     private int secondPlayerCaptures;
 
     public DotsGame() {
-        this(DEFAULT_SIZE);
+        this(DEFAULT_SIZE, null);
     }
 
     public DotsGame(int boardSize) {
+        this(boardSize, null);
+    }
+
+    public DotsGame(int boardSize, Duration timeLimit) {
         if (boardSize < 3) {
             throw new IllegalArgumentException("Розмір дошки для точок має бути не менше 3");
+        }
+        if (timeLimit != null && (timeLimit.isNegative() || timeLimit.isZero())) {
+            throw new IllegalArgumentException("Ліміт часу має бути додатним");
         }
         this.boardSize = boardSize;
         this.board = new FixedBoard<>(boardSize, boardSize);
         this.moveHistory = new ArrayList<>();
+        this.deadline = timeLimit != null ? Instant.now().plus(timeLimit) : null;
         this.currTurn = PlayerRole.FIRST;
         this.result = GameResult.inProgress();
         this.firstPlayerCaptures = 0;
@@ -52,9 +65,10 @@ public class DotsGame implements Game<Move.Place> {
 
     @Override
     public String getRules() {
-        return "Гравці по черзі ставлять точки свого кольору у вузли сітки " + boardSize + "x" + boardSize + ". " +
+        return "Гравці по черзі ставлять точки у вузли сітки " + boardSize + "x" + boardSize + ". " +
                "Якщо гравець оточує безперервним контуром точки суперника, вони беруться в полон " +
-               "і фарбуються в колір загарбника. Для завершення партії за поточним рахунком введіть 'finish' (або -1 для виходу в меню).";
+               "і фарбуються в колір загарбника. Введіть 'finish' для дострокового завершення або грайте до вичерпання часу. " +
+               "Перемагає той, хто захопив більше точок.";
     }
 
     @Override
@@ -64,22 +78,24 @@ public class DotsGame implements Game<Move.Place> {
 
     @Override
     public GameResult getResult() {
+        checkTimeLimit();
         return result;
     }
 
     @Override
     public boolean makeMove(Move.Place move) {
+        checkTimeLimit();
         if (result.isFinished() || move == null) {
             return false;
         }
 
-        // Спеціальний маркер дострокового завершення партії за поточним рахунком (команда finish)
-        if (move.getTo() == null) {
-            return false;
+        if (FINISH_MOVE.equals(move)) {
+            finishGame();
+            return true;
         }
 
         Coordinate coord = move.getTo();
-        if (!board.contains(coord) || !board.isEmpty(coord)) {
+        if (coord == null || !board.contains(coord) || !board.isEmpty(coord)) {
             return false;
         }
 
@@ -100,6 +116,7 @@ public class DotsGame implements Game<Move.Place> {
 
     @Override
     public List<Move.Place> getLegalMoves() {
+        checkTimeLimit();
         if (result.isFinished()) {
             return Collections.emptyList();
         }
@@ -118,16 +135,10 @@ public class DotsGame implements Game<Move.Place> {
 
     @Override
     public int getScore(PlayerRole player) {
-        if (player == null) {
-            return 0;
-        }
         return player == PlayerRole.FIRST ? firstPlayerCaptures : secondPlayerCaptures;
     }
 
     public void finishGame() {
-        if (result.isFinished()) {
-            return;
-        }
         if (firstPlayerCaptures > secondPlayerCaptures) {
             result = GameResult.win(PlayerRole.FIRST);
         } else if (secondPlayerCaptures > firstPlayerCaptures) {
@@ -135,6 +146,28 @@ public class DotsGame implements Game<Move.Place> {
         } else {
             result = GameResult.draw();
         }
+    }
+
+    public boolean isTimeExpired() {
+        return deadline != null && !Instant.now().isBefore(deadline);
+    }
+
+    public Optional<Duration> getRemainingTime() {
+        if (deadline == null) {
+            return Optional.empty();
+        }
+        Duration remaining = Duration.between(Instant.now(), deadline);
+        return Optional.of(remaining.isNegative() ? Duration.ZERO : remaining);
+    }
+
+    private void checkTimeLimit() {
+        if (!result.isFinished() && isTimeExpired()) {
+            finishGame();
+        }
+    }
+
+    public int getBoardSize() {
+        return boardSize;
     }
 
     public FixedBoard<PlayerRole> getBoard() {
@@ -145,22 +178,18 @@ public class DotsGame implements Game<Move.Place> {
         return Collections.unmodifiableList(moveHistory);
     }
 
-    public int getBoardSize() {
-        return boardSize;
-    }
-
     private void processCaptures(PlayerRole capturer) {
         PlayerRole victim = capturer.opponent();
         boolean[][] visited = new boolean[boardSize][boardSize];
 
         for (int r = 0; r < boardSize; r++) {
             for (int c = 0; c < boardSize; c++) {
-                Coordinate coord = new Coordinate(r, c);
-                if (!visited[r][c] && board.get(coord).filter(p -> p == victim).isPresent()) {
+                Coordinate start = new Coordinate(r, c);
+                if (!visited[r][c] && board.get(start).filter(p -> p == victim).isPresent()) {
                     List<Coordinate> component = new ArrayList<>();
-                    boolean reachesBoundary = floodFillCheck(coord, capturer, visited, component);
+                    boolean escaped = floodFillCheck(start, capturer, visited, component);
 
-                    if (!reachesBoundary && !component.isEmpty()) {
+                    if (!escaped) {
                         for (Coordinate captured : component) {
                             if (board.get(captured).filter(p -> p == victim).isPresent()) {
                                 board.set(captured, capturer);
@@ -177,36 +206,39 @@ public class DotsGame implements Game<Move.Place> {
         }
     }
 
-    private boolean floodFillCheck(Coordinate start, PlayerRole boundaryColor, boolean[][] visited, List<Coordinate> component) {
+    private boolean floodFillCheck(Coordinate start, PlayerRole barrierPlayer, boolean[][] visited, List<Coordinate> component) {
         Queue<Coordinate> queue = new ArrayDeque<>();
         queue.add(start);
         visited[start.row()][start.col()] = true;
 
-        boolean reachesEdge = false;
+        boolean escaped = false;
         int[][] dirs = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
 
         while (!queue.isEmpty()) {
             Coordinate curr = queue.poll();
             component.add(curr);
 
-            if (curr.row() == 0 || curr.row() == boardSize - 1 || curr.col() == 0 || curr.col() == boardSize - 1) {
-                reachesEdge = true;
-            }
-
             for (int[] d : dirs) {
                 int nr = curr.row() + d[0];
                 int nc = curr.col() + d[1];
 
-                if (nr >= 0 && nr < boardSize && nc >= 0 && nc < boardSize) {
-                    Coordinate next = new Coordinate(nr, nc);
-                    boolean isBarrier = board.get(next).filter(p -> p == boundaryColor).isPresent();
-                    if (!isBarrier && !visited[nr][nc]) {
-                        visited[nr][nc] = true;
-                        queue.add(next);
-                    }
+                if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize) {
+                    escaped = true;
+                    continue;
+                }
+
+                Coordinate next = new Coordinate(nr, nc);
+                if (board.get(next).filter(p -> p == barrierPlayer).isPresent()) {
+                    continue;
+                }
+
+                if (!visited[nr][nc]) {
+                    visited[nr][nc] = true;
+                    queue.add(next);
                 }
             }
         }
-        return reachesEdge;
+
+        return escaped;
     }
 }
