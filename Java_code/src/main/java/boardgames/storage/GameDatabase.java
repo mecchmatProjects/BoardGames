@@ -44,6 +44,8 @@ public class GameDatabase {
                             settings TEXT NOT NULL DEFAULT '{}',
                             started_at TEXT NOT NULL,
                             finished_at TEXT NOT NULL,
+                            status TEXT NOT NULL DEFAULT 'COMPLETED'
+                                CHECK (status IN ('COMPLETED', 'INTERRUPTED')),
                             winner_role TEXT CHECK (winner_role IN ('FIRST', 'SECOND')),
                             CHECK (
                                 (board_rows IS NULL AND board_cols IS NULL)
@@ -52,6 +54,21 @@ public class GameDatabase {
                             )
                         )
                         """);
+                boolean hasStatus = false;
+                try (var columns = statement.executeQuery("PRAGMA table_info(games)")) {
+                    while (columns.next()) {
+                        if ("status".equals(columns.getString("name"))) {
+                            hasStatus = true;
+                            break;
+                        }
+                    }
+                }
+                if (!hasStatus) {
+                    statement.execute("""
+                            ALTER TABLE games ADD COLUMN status TEXT NOT NULL DEFAULT 'COMPLETED'
+                                CHECK (status IN ('COMPLETED', 'INTERRUPTED'))
+                            """);
+                }
                 statement.execute("""
                         CREATE TABLE IF NOT EXISTS game_players (
                             game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,

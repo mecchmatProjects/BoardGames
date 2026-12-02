@@ -3,8 +3,18 @@ package boardgames;
 import boardgames.core.Game;
 import boardgames.core.Move;
 import boardgames.core.PlayerRole;
+import boardgames.games.checkers.AbstractCheckersGame;
+import boardgames.games.checkers.CheckersConsoleParser;
 import boardgames.session.*;
+import boardgames.storage.GameDatabase;
+import boardgames.storage.GameHistoryRepository;
+import boardgames.storage.GameHistoryRepository.Status;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.Scanner;
 
@@ -50,6 +60,7 @@ public class Main {
     }
 
     private static <M extends Move> void runGame(GameDescriptor<M> descriptor, Scanner scanner) {
+        Instant startedAt = Instant.now();
         Game<M> game = descriptor.gameFactory().get();
         BoardRenderer<M> renderer = descriptor.rendererFactory().get();
         MoveParser<M> parser = descriptor.parserFactory().get();
@@ -69,7 +80,14 @@ public class Main {
 
             Optional<M> moveOpt = parser.parse(scanner);
             if (moveOpt.isEmpty()) {
-                System.out.println("Партію завершено або некоректний ввід.\n");
+                if (game instanceof AbstractCheckersGame
+                        && parser instanceof CheckersConsoleParser checkersParser
+                        && checkersParser.isExitRequested()) {
+                    System.out.println("Партію перервано.");
+                    saveCheckersGame(descriptor.id(), session, startedAt, Instant.now(), Status.INTERRUPTED);
+                } else {
+                    System.out.println("Партію завершено або некоректний ввід.\n");
+                }
                 return;
             }
 
@@ -85,6 +103,27 @@ public class Main {
             System.out.println("Нічия!");
         } else {
             System.out.println("Переміг: " + result.winner().orElseThrow().getDefaultName());
+        }
+        if (game instanceof AbstractCheckersGame) {
+            saveCheckersGame(descriptor.id(), session, startedAt, Instant.now(), Status.COMPLETED);
+        }
+    }
+
+    private static void saveCheckersGame(
+            String gameType, GameSession<?> session, Instant startedAt, Instant finishedAt, Status status
+    ) {
+        Path defaultFile = Path.of(System.getProperty("user.home"), ".boardgames", "games.sqlite");
+        Path file = Path.of(System.getProperty("boardgames.history.path", defaultFile.toString()))
+                .toAbsolutePath().normalize();
+        try {
+            Files.createDirectories(file.getParent());
+            GameDatabase database = new GameDatabase(file);
+            database.initialize();
+            var repository = new GameHistoryRepository(database);
+            var id = repository.saveCheckersGame(gameType, session, startedAt, finishedAt, status);
+            System.out.println("Партію збережено. ID " + id);
+        } catch (IOException | SQLException exception) {
+            System.out.println("Не вдалося зберегти партію. " + exception.getMessage());
         }
     }
 }

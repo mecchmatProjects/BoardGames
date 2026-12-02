@@ -68,4 +68,30 @@ class GameDatabaseTest {
                     """));
         }
     }
+
+    @Test
+    void upgradesExistingArchiveAndKeepsItsCompletedGames() throws SQLException {
+        GameDatabase database = new GameDatabase(directory.resolve("legacy.sqlite"));
+        database.initialize();
+        try (var connection = database.openConnection();
+             var statement = connection.createStatement()) {
+            statement.execute("ALTER TABLE games DROP COLUMN status");
+            statement.executeUpdate("""
+                    INSERT INTO games (id, game_type, title, rules_version, board_rows, board_cols,
+                                       started_at, finished_at, winner_role)
+                    VALUES ('old-game', 'checkers-classic', 'Шашки', 1, 8, 8,
+                            '2026-01-01T12:00:00Z', '2026-01-01T12:10:00Z', 'SECOND')
+                    """);
+        }
+
+        database.initialize();
+        database.initialize();
+        try (var connection = database.openConnection();
+             var statement = connection.createStatement();
+             var rows = statement.executeQuery("SELECT status, winner_role FROM games WHERE id = 'old-game'")) {
+            assertTrue(rows.next());
+            assertEquals("COMPLETED", rows.getString("status"));
+            assertEquals("SECOND", rows.getString("winner_role"));
+        }
+    }
 }
