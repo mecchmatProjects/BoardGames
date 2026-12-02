@@ -3,7 +3,12 @@ package boardgames.session;
 import boardgames.ai.CheckersBot;
 import boardgames.games.checkers.*;
 import boardgames.games.go.*;
+import boardgames.games.tictactoe.GameMode;
+import boardgames.games.tictactoe.TicTacToeConsoleParser;
+import boardgames.games.tictactoe.TicTacToeGame;
+import boardgames.games.tictactoe.TicTacToeRenderer;
 
+import java.util.Locale;
 import java.util.Optional;
 
 public final class GameCatalog {
@@ -13,7 +18,27 @@ public final class GameCatalog {
         GameRegistry registry = new GameRegistry();
         registerCheckers(registry);
         registerGo(registry);
+        registerTicTacToe(registry);
+        // Інші учасники команди можуть додати виклик свого методу:
+        // registerRenju(registry);
+        // registerDots(registry);
         return registry;
+    }
+
+    public static void registerTicTacToe(GameRegistry registry) {
+        for (GameMode mode : GameMode.values()) {
+            String field = mode.isInfinite()
+                    ? "нескінченне поле"
+                    : mode.getSize() + "x" + mode.getSize();
+            registry.register(new GameDescriptor<>(
+                    "tictactoe-" + mode.name().toLowerCase(Locale.ROOT),
+                    "Хрестики-нулики (" + field + ")",
+                    "Перемагає той, хто першим збере " + mode.getWinLength() + " своїх знаків у ряд.",
+                    () -> new TicTacToeGame(mode),
+                    TicTacToeRenderer::new,
+                    () -> new TicTacToeConsoleParser(mode)
+            ));
+        }
     }
 
     public static void registerGo(GameRegistry registry) {

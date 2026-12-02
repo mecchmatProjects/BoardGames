@@ -1,6 +1,7 @@
 package boardgames;
 
 import boardgames.core.PlayerRole;
+import boardgames.session.GameCatalog;
 import boardgames.storage.GameDatabase;
 import boardgames.storage.GameHistoryRepository;
 import boardgames.storage.GameHistoryRepository.Status;
@@ -37,8 +38,7 @@ class MainArchiveTest {
         assertTrue(saved.contains("Партію перервано."));
         assertTrue(saved.contains("Партію збережено."));
 
-        String replay = runMain("""
-                4
+        String replay = runMain(archiveMenuInput() + """
                 q
                 9
                 1
@@ -89,7 +89,7 @@ class MainArchiveTest {
         assertEquals(PlayerRole.SECOND, saved.moves().get(23).player());
         assertEquals(PlayerRole.SECOND, saved.moves().get(24).player());
 
-        String replay = runMain("4\n1\n" + "+\n".repeat(44) + "-\n0\n0\n0\n");
+        String replay = runMain(archiveMenuInput() + "1\n" + "+\n".repeat(44) + "-\n0\n0\n0\n");
         assertTrue(replay.contains("Завершена. Переможець — Гравець 1"));
         int finalStep = replay.indexOf("Крок 44/44");
         assertTrue(finalStep >= 0);
@@ -101,7 +101,7 @@ class MainArchiveTest {
 
     @Test
     void emptyArchiveReturnsToMenuWithoutCreatingDatabase() throws Exception {
-        String output = runMain("4\n0\n");
+        String output = runMain(archiveMenuInput() + "0\n");
         assertTrue(output.contains("Архів партій порожній."));
         assertTrue(output.contains("Дякуємо за гру!"));
         assertFalse(Files.exists(databaseFile()));
@@ -116,6 +116,10 @@ class MainArchiveTest {
 
     private GameHistoryRepository repository() {
         return new GameHistoryRepository(new GameDatabase(databaseFile()));
+    }
+
+    private static String archiveMenuInput() {
+        return (GameCatalog.createDefaultRegistry().getGames().size() + 1) + "\n";
     }
 
     private Path databaseFile() {
