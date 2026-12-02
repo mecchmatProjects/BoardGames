@@ -78,7 +78,8 @@ public final class GameCatalog {
                 "Дошка 9x9. Оточуйте камені та вільну територію, комі 7,5 очка для білих, завершення після двох пасів.",
                 GoGame::new,
                 GoConsoleRenderer::new,
-                GoConsoleParser::new
+                GoConsoleParser::new,
+                Optional.of(GoBot::new)
         ));
     }
 

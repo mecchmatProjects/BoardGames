@@ -56,7 +56,7 @@ public class GoGame implements Game<Move> {
 
     @Override
     public boolean isValidMove(Move move) {
-        return !result.isFinished() && (move == GoPass.INSTANCE || tryPlacement(move, false));
+        return !result.isFinished() && (move == GoPass.INSTANCE || tryPlacement(move, false) >= 0);
     }
 
     @Override
@@ -72,7 +72,7 @@ public class GoGame implements Game<Move> {
                 finishGame();
             }
         } else {
-            if (!tryPlacement(move, true)) {
+            if (tryPlacement(move, true) < 0) {
                 return false;
             }
             consecutivePasses = 0;
@@ -118,6 +118,11 @@ public class GoGame implements Game<Move> {
 
     public Optional<PlayerRole> getStoneAt(Coordinate coordinate) {
         return coordinate == null ? Optional.empty() : board.get(coordinate);
+    }
+
+    /** Кількість захоплених каменів після пробного ходу або -1 для недозволеного ходу. */
+    int captureCount(Move.Place move) {
+        return result.isFinished() ? -1 : tryPlacement(move, false);
     }
 
     private void finishGame() {
@@ -167,9 +172,9 @@ public class GoGame implements Game<Move> {
         }
     }
 
-    private boolean tryPlacement(Move move, boolean apply) {
+    private int tryPlacement(Move move, boolean apply) {
         if (!(move instanceof Move.Place place) || place.to() == null || !board.isEmpty(place.to())) {
-            return false;
+            return -1;
         }
 
         Coordinate point = place.to();
@@ -187,19 +192,19 @@ public class GoGame implements Game<Move> {
             captured.forEach(board::clear);
 
             if (!findGroupWithoutLiberties(point, currentTurn).isEmpty()) {
-                return false;
+                return -1;
             }
 
             // Відновити попередню позицію можна лише зворотним взяттям одного каменя.
             if (captured.size() == 1 && snapshotPosition().equals(positionBeforeLastMove)) {
-                return false;
+                return -1;
             }
 
             if (apply) {
                 positionBeforeLastMove = positionBeforeMove;
             }
             keepPlacement = apply;
-            return true;
+            return captured.size();
         } finally {
             if (!keepPlacement) {
                 board.clear(point);
