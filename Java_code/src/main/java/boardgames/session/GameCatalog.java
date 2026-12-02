@@ -2,6 +2,7 @@ package boardgames.session;
 
 import boardgames.ai.CheckersBot;
 import boardgames.games.checkers.*;
+import boardgames.games.go.*;
 
 import java.util.Optional;
 
@@ -11,11 +12,19 @@ public final class GameCatalog {
     public static GameRegistry createDefaultRegistry() {
         GameRegistry registry = new GameRegistry();
         registerCheckers(registry);
-        // Інші учасники команди можуть додати виклик свого методу:
-        // registerTicTacToe(registry);
-        // registerRenju(registry);
-        // registerDots(registry);
+        registerGo(registry);
         return registry;
+    }
+
+    public static void registerGo(GameRegistry registry) {
+        registry.register(new GameDescriptor<>(
+                "go",
+                "Го (9x9)",
+                "Дошка 9x9. Оточуйте камені та вільну територію, комі 7,5 очка для білих, завершення після двох пасів.",
+                GoGame::new,
+                GoConsoleRenderer::new,
+                GoConsoleParser::new
+        ));
     }
 
     public static void registerCheckers(GameRegistry registry) {
