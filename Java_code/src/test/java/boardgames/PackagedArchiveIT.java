@@ -101,7 +101,11 @@ class PackagedArchiveIT {
         Files.writeString(inputFile, input, UTF_8);
 
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-        Process process = new ProcessBuilder(java, "-Dfile.encoding=UTF-8",
+        Process process = new ProcessBuilder(
+                java,
+                "-Dfile.encoding=UTF-8",
+                "-Dstdout.encoding=UTF-8",
+                "-Dstdin.encoding=UTF-8",
                 "-Dboardgames.history.path=" + directory.resolve("games.sqlite"),
                 "-jar", System.getProperty("boardgames.jar"))
                 .redirectInput(inputFile.toFile())
