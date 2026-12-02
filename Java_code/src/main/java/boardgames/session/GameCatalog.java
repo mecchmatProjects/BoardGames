@@ -1,6 +1,7 @@
 package boardgames.session;
 
 import boardgames.ai.CheckersBot;
+import boardgames.ai.LineGameBot;
 import boardgames.games.checkers.*;
 import boardgames.games.dots.*;
 import boardgames.games.go.*;
@@ -33,7 +34,8 @@ public final class GameCatalog {
                 "Дошка 15x15. Оточуйте точки суперника замкненим контуром, щоб захопити їх у полон.",
                 DotsGame::new,
                 DotsConsoleRenderer::new,
-                DotsConsoleParser::new
+                DotsConsoleParser::new,
+                Optional.of(DotsBot::new)
         ));
     }
 
@@ -44,7 +46,10 @@ public final class GameCatalog {
                 "Дошка 15x15. Перемагає той, хто першим збудує лінію з 5 фішок по горизонталі, вертикалі або діагоналі.",
                 RenjuGame::new,
                 RenjuConsoleRenderer::new,
-                RenjuConsoleParser::new
+                RenjuConsoleParser::new,
+                Optional.of(() -> new LineGameBot<>(RenjuGame.class,
+                        (game, point) -> game.getBoard().get(point),
+                        game -> RenjuGame.WIN_STREAK, RenjuGame::getBoardSize))
         ));
     }
 
@@ -59,7 +64,9 @@ public final class GameCatalog {
                     "Перемагає той, хто першим збере " + mode.getWinLength() + " своїх знаків у ряд.",
                     () -> new TicTacToeGame(mode),
                     TicTacToeRenderer::new,
-                    () -> new TicTacToeConsoleParser(mode)
+                    () -> new TicTacToeConsoleParser(mode),
+                    Optional.of(() -> new LineGameBot<>(TicTacToeGame.class, TicTacToeGame::getCellOwner,
+                            TicTacToeGame::getWinLength, TicTacToeGame::getSize))
             ));
         }
     }
@@ -71,7 +78,8 @@ public final class GameCatalog {
                 "Дошка 9x9. Оточуйте камені та вільну територію, комі 7,5 очка для білих, завершення після двох пасів.",
                 GoGame::new,
                 GoConsoleRenderer::new,
-                GoConsoleParser::new
+                GoConsoleParser::new,
+                Optional.of(GoBot::new)
         ));
     }
 

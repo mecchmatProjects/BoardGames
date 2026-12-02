@@ -16,7 +16,7 @@ import java.util.List;
  */
 public class RenjuGame implements Game<Move.Place> {
     public static final int DEFAULT_SIZE = 15;
-    private static final int WIN_STREAK = 5;
+    public static final int WIN_STREAK = 5;
 
     private final FixedBoard<PlayerRole> board;
     private final int boardSize;

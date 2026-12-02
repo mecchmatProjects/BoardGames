@@ -139,6 +139,10 @@ public class TicTacToeGame implements Game<Move.Place> {
         return size;
     }
 
+    public int getWinLength() {
+        return winLength;
+    }
+
     public boolean isInfinite() {
         return size == INFINITE;
     }

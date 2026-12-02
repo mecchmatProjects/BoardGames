@@ -178,6 +178,23 @@ public class DotsGame implements Game<Move.Place> {
         return Collections.unmodifiableList(moveHistory);
     }
 
+    /** Копія поточної позиції та рахунку для оцінки ходів без таймера. */
+    DotsGame copyForSimulation() {
+        DotsGame copy = new DotsGame(boardSize);
+        copy.currTurn = currTurn;
+        copy.result = result;
+        copy.firstPlayerCaptures = firstPlayerCaptures;
+        copy.secondPlayerCaptures = secondPlayerCaptures;
+        copy.moveHistory.addAll(moveHistory);
+        for (int row = 0; row < boardSize; row++) {
+            for (int col = 0; col < boardSize; col++) {
+                Coordinate point = new Coordinate(row, col);
+                board.get(point).ifPresent(owner -> copy.board.set(point, owner));
+            }
+        }
+        return copy;
+    }
+
     private void processCaptures(PlayerRole capturer) {
         PlayerRole victim = capturer.opponent();
         boolean[][] visited = new boolean[boardSize][boardSize];
