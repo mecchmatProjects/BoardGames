@@ -54,7 +54,7 @@ public class DotsGame implements Game<Move.Place> {
     public String getRules() {
         return "Гравці по черзі ставлять точки свого кольору у вузли сітки " + boardSize + "x" + boardSize + ". " +
                "Якщо гравець оточує безперервним контуром точки суперника, вони беруться в полон " +
-               "і фарбуються в колір загарбника. Перемагає той, хто захопив більше точок.";
+               "і фарбуються в колір загарбника. Для завершення партії за поточним рахунком введіть 'finish' (або -1 для виходу в меню).";
     }
 
     @Override
@@ -69,7 +69,12 @@ public class DotsGame implements Game<Move.Place> {
 
     @Override
     public boolean makeMove(Move.Place move) {
-        if (result.isFinished() || move == null || move.getTo() == null) {
+        if (result.isFinished() || move == null) {
+            return false;
+        }
+
+        // Спеціальний маркер дострокового завершення партії за поточним рахунком (команда finish)
+        if (move.getTo() == null) {
             return false;
         }
 
@@ -81,7 +86,6 @@ public class DotsGame implements Game<Move.Place> {
         board.set(coord, currTurn);
         moveHistory.add(move);
 
-        // Спочатку перевіряємо захоплення точок суперника, потім можливий самозахват у готовий контур
         processCaptures(currTurn);
         processCaptures(currTurn.opponent());
 
@@ -121,6 +125,9 @@ public class DotsGame implements Game<Move.Place> {
     }
 
     public void finishGame() {
+        if (result.isFinished()) {
+            return;
+        }
         if (firstPlayerCaptures > secondPlayerCaptures) {
             result = GameResult.win(PlayerRole.FIRST);
         } else if (secondPlayerCaptures > firstPlayerCaptures) {
@@ -142,11 +149,6 @@ public class DotsGame implements Game<Move.Place> {
         return boardSize;
     }
 
-    /**
-     * Алгоритм пошуку оточених областей через обхід у ширину (BFS).
-     * Захоплюються та приносять бали лише реальні точки суперника всередині замкненої області,
-     * а порожні клітинки всередині контуру залишаються вільними.
-     */
     private void processCaptures(PlayerRole capturer) {
         PlayerRole victim = capturer.opponent();
         boolean[][] visited = new boolean[boardSize][boardSize];
