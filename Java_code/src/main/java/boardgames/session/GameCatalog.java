@@ -1,6 +1,7 @@
 package boardgames.session;
 
 import boardgames.games.checkers.*;
+import boardgames.games.dots.*;
 
 public final class GameCatalog {
     private GameCatalog() {}
@@ -8,11 +9,22 @@ public final class GameCatalog {
     public static GameRegistry createDefaultRegistry() {
         GameRegistry registry = new GameRegistry();
         registerCheckers(registry);
+        registerDots(registry);
         // Інші учасники команди можуть додати виклик свого методу:
         // registerTicTacToe(registry);
         // registerRenju(registry);
-        // registerDots(registry);
         return registry;
+    }
+
+    public static void registerDots(GameRegistry registry) {
+        registry.register(new GameDescriptor<>(
+                "dots",
+                "Точки (15x15)",
+                "Дошка 15x15. Оточуйте точки суперника замкненим контуром, щоб захопити їх у полон.",
+                DotsGame::new,
+                DotsConsoleRenderer::new,
+                DotsConsoleParser::new
+        ));
     }
 
     public static void registerCheckers(GameRegistry registry) {
