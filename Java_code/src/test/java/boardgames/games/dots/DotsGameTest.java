@@ -11,6 +11,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Scanner;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -209,5 +210,42 @@ public class DotsGameTest {
         DotsConsoleParser parser = new DotsConsoleParser();
         assertEquals(new Coordinate(2, 5), parser.parse(new Scanner("2 q\n2\n2 5\n")).orElseThrow().getTo());
         assertTrue(parser.parse(new Scanner("-1\n")).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Команда finish у парсері та рушії завершує гру за поточним рахунком")
+    void testFinishCommandCompletesGameWithCurrentScore() {
+        // Перший гравець захоплює 1 точку
+        game.makeMove(new Move.Place(new Coordinate(1, 2))); // FIRST
+        game.makeMove(new Move.Place(new Coordinate(2, 2))); // SECOND
+        game.makeMove(new Move.Place(new Coordinate(3, 2))); // FIRST
+        game.makeMove(new Move.Place(new Coordinate(8, 8))); // SECOND
+        game.makeMove(new Move.Place(new Coordinate(2, 1))); // FIRST
+        game.makeMove(new Move.Place(new Coordinate(8, 9))); // SECOND
+        game.makeMove(new Move.Place(new Coordinate(2, 3))); // FIRST (захоплення)
+
+        DotsConsoleParser parser = new DotsConsoleParser();
+        try (Scanner scanner = new Scanner("finish\n")) {
+            Move.Place move = parser.parse(scanner).orElseThrow();
+            assertEquals(DotsGame.FINISH_MOVE, move);
+            assertTrue(game.makeMove(move));
+        }
+
+        assertTrue(game.getResult().isFinished());
+        assertEquals(PlayerRole.FIRST, game.getResult().winner().orElseThrow());
+    }
+
+    @Test
+    @DisplayName("Вичерпання часу таймера автоматично завершує партію за поточним рахунком")
+    void testTimerExpirationFinishesGame() throws InterruptedException {
+        DotsGame timedGame = new DotsGame(10, Duration.ofMillis(40));
+        assertFalse(timedGame.getResult().isFinished());
+
+        Thread.sleep(60);
+
+        assertTrue(timedGame.isTimeExpired());
+        assertTrue(timedGame.getResult().isFinished());
+        assertTrue(timedGame.getResult().isDraw());
+        assertFalse(timedGame.makeMove(new Move.Place(new Coordinate(0, 0))));
     }
 }
