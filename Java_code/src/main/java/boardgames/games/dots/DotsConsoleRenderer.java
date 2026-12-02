@@ -39,6 +39,8 @@ public class DotsConsoleRenderer implements BoardRenderer<Move.Place> {
         out.println();
         out.printf("Рахунок: Червоні (FIRST): %d | Сині (SECOND): %d%n",
                 dots.getScore(PlayerRole.FIRST), dots.getScore(PlayerRole.SECOND));
+        dots.getRemainingTime().ifPresent(remaining ->
+                out.printf("Залишилось часу: %d с%n", remaining.toSeconds()));
 
         out.print("    ");
         for (int c = 0; c < size; c++) {
