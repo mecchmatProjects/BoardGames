@@ -30,6 +30,27 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
         setupInitialBoard();
     }
 
+    private AbstractCheckersGame(AbstractCheckersGame source) {
+        size = source.size;
+        board = new FixedBoard<>(size, size);
+        currentTurn = source.currentTurn;
+        result = source.result;
+        scoreFirst = source.scoreFirst;
+        scoreSecond = source.scoreSecond;
+        mandatoryContinuationFrom = source.mandatoryContinuationFrom;
+        for (int row = 0; row < size; row++) {
+            for (int col = 0; col < size; col++) {
+                Coordinate point = new Coordinate(row, col);
+                source.board.get(point).ifPresent(piece -> board.set(point, piece));
+            }
+        }
+    }
+
+    /** Незалежна копія дошки, черги й стану обов'язкової серії взяттів. */
+    public final AbstractCheckersGame copyForSimulation() {
+        return new Simulation(this);
+    }
+
     protected abstract boolean canManCaptureBackwards(); // Чи може проста бити назад
     protected abstract boolean isFlyingKing();           // Чи є дамка "довгою" (літаючою)
 
@@ -270,5 +291,25 @@ public abstract class AbstractCheckersGame implements Game<CheckersMove> {
                 dist++;
             }
         }
+    }
+
+    private static final class Simulation extends AbstractCheckersGame {
+        private final boolean backwardCapture;
+        private final boolean flyingKing;
+        private final String name;
+        private final String rules;
+
+        private Simulation(AbstractCheckersGame source) {
+            super(source);
+            backwardCapture = source.canManCaptureBackwards();
+            flyingKing = source.isFlyingKing();
+            name = source.getName();
+            rules = source.getRules();
+        }
+
+        @Override public String getName() { return name; }
+        @Override public String getRules() { return rules; }
+        @Override protected boolean canManCaptureBackwards() { return backwardCapture; }
+        @Override protected boolean isFlyingKing() { return flyingKing; }
     }
 }
