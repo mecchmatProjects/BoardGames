@@ -4,9 +4,11 @@ import boardgames.core.Coordinate;
 import boardgames.core.PlayerRole;
 import boardgames.games.checkers.AbstractCheckersGame;
 import boardgames.games.checkers.CheckerPiece;
+import boardgames.games.checkers.CheckersMove;
 import boardgames.games.checkers.ClassicCheckersGame;
 import boardgames.games.checkers.EnglishCheckersGame;
 import boardgames.games.checkers.InternationalCheckersGame;
+import boardgames.session.GameSession;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
@@ -74,9 +76,58 @@ class CheckersBotTest {
     }
 
     @Test
+    void gameContinuesWhenBotPromotesWithoutACapture() {
+        for (var game : variants()) {
+            clearBoard(game);
+            int lastRow = game.getBoard().rows() - 1;
+            place(game, PlayerRole.FIRST, 3, 0);
+            place(game, PlayerRole.SECOND, lastRow - 1, 1);
+            var session = sessionAgainstBot(game);
+            assertTrue(session.executeMove(game.findLegalMove(new Coordinate(3, 0), new Coordinate(2, 1))
+                    .orElseThrow()));
+            assertTrue(session.getCurrentPlayer().isBot());
+
+            var promotion = bot.chooseMove(game).orElseThrow();
+            assertEquals(lastRow, promotion.to().row());
+            assertFalse(promotion.isCapture());
+            assertTrue(session.executeMove(promotion));
+            assertTrue(game.getBoard().get(promotion.to()).orElseThrow().isKing());
+            assertFalse(session.isFinished());
+            assertEquals(PlayerRole.FIRST, session.getCurrentTurn());
+            assertTrue(session.executeMove(game.findLegalMove(new Coordinate(2, 1), new Coordinate(1, 0))
+                    .orElseThrow()));
+        }
+    }
+
+    @Test
+    void gameContinuesWhenBotPromotesByCapturingAndHumanCanStillMove() {
+        for (var game : variants()) {
+            clearBoard(game);
+            int lastRow = game.getBoard().rows() - 1;
+            place(game, PlayerRole.FIRST, 3, 0);
+            place(game, PlayerRole.FIRST, lastRow, 0);
+            place(game, PlayerRole.SECOND, lastRow - 2, 0);
+            var session = sessionAgainstBot(game);
+            var sacrificed = new Coordinate(lastRow - 1, 1);
+            assertTrue(session.executeMove(game.findLegalMove(new Coordinate(lastRow, 0), sacrificed)
+                    .orElseThrow()));
+
+            var promotion = bot.chooseMove(game).orElseThrow();
+            assertEquals(new Coordinate(lastRow, 2), promotion.to());
+            assertEquals(sacrificed, promotion.capturedCoord().orElseThrow());
+            assertTrue(session.executeMove(promotion));
+            assertTrue(game.getBoard().get(promotion.to()).orElseThrow().isKing());
+            assertTrue(game.getBoard().isEmpty(sacrificed));
+            assertFalse(session.isFinished());
+            assertEquals(PlayerRole.FIRST, session.getCurrentTurn());
+            assertTrue(session.executeMove(game.findLegalMove(new Coordinate(3, 0), new Coordinate(2, 1))
+                    .orElseThrow()));
+        }
+    }
+
+    @Test
     void choosesLegalMovesInAllVariantsAndVariesBetweenEqualOpenings() {
-        for (var game : List.of(new ClassicCheckersGame(), new EnglishCheckersGame(),
-                new InternationalCheckersGame())) {
+        for (var game : variants()) {
             var legal = game.getLegalMoves();
             var choices = new HashSet<>();
             for (int attempt = 0; attempt < 8; attempt++) {
@@ -104,6 +155,15 @@ class CheckersBotTest {
 
     private void place(AbstractCheckersGame game, PlayerRole owner, int row, int col) {
         game.getBoard().set(new Coordinate(row, col), new CheckerPiece(owner, false));
+    }
+
+    private List<AbstractCheckersGame> variants() {
+        return List.of(new ClassicCheckersGame(), new EnglishCheckersGame(), new InternationalCheckersGame());
+    }
+
+    private GameSession<CheckersMove> sessionAgainstBot(AbstractCheckersGame game) {
+        return new GameSession<>(game, GameSession.SessionPlayer.human(PlayerRole.FIRST),
+                new GameSession.SessionPlayer(PlayerRole.SECOND, "Бот", true));
     }
 
     private void clearBoard(AbstractCheckersGame game) {

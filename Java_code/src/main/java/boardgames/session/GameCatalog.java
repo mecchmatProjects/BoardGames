@@ -1,6 +1,9 @@
 package boardgames.session;
 
+import boardgames.ai.CheckersBot;
 import boardgames.games.checkers.*;
+
+import java.util.Optional;
 
 public final class GameCatalog {
     private GameCatalog() {}
@@ -22,7 +25,8 @@ public final class GameCatalog {
                 "Дошка 8x8. Прості шашки б'ють як вперед, так і назад. Обов'язкове взяття.",
                 ClassicCheckersGame::new,
                 CheckersConsoleRenderer::new,
-                CheckersConsoleParser::new
+                CheckersConsoleParser::new,
+                Optional.of(CheckersBot::new)
         ));
 
         registry.register(new GameDescriptor<>(
@@ -31,7 +35,8 @@ public final class GameCatalog {
                 "Дошка 8x8. Прості шашки ходять і б'ють тільки вперед.",
                 EnglishCheckersGame::new,
                 CheckersConsoleRenderer::new,
-                CheckersConsoleParser::new
+                CheckersConsoleParser::new,
+                Optional.of(CheckersBot::new)
         ));
 
         registry.register(new GameDescriptor<>(
@@ -40,7 +45,8 @@ public final class GameCatalog {
                 "Дошка 10x10, по 20 шашок у кожного гравця. Бій назад дозволено.",
                 InternationalCheckersGame::new,
                 CheckersConsoleRenderer::new,
-                CheckersConsoleParser::new
+                CheckersConsoleParser::new,
+                Optional.of(CheckersBot::new)
         ));
     }
 }
